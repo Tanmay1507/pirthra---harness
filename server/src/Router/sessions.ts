@@ -1,0 +1,215 @@
+import { Router, Request, Response } from 'express';
+import { Types } from 'mongoose';
+import { ProviderId, WorkingMemory } from '../../shared/types';
+import { Session } from '../DB/Session';
+import { Turn } from '../DB/turn';
+import { Artifact } from '../DB/Artifact';
+import { maybeRunCompaction } from '../Engine/compactorWorker';
+
+const router = Router();
+
+/**
+ * GET /api/sessions
+ * Lists recent sessions for the sidebar navigation.
+ */
+router.get('/', async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const sessions = await Session.find()
+      .select('title activeProvider activeModel metrics updatedAt createdAt')
+      .sort({ updatedAt: -1 })
+      .limit(50)
+      .lean();
+
+    res.json({ sessions });
+  } catch (err) {
+    console.error('[Pithra /api/sessions GET] Error:', err);
+    res.status(500).json({ error: 'Failed to fetch sessions.' });
+  }
+});
+
+/**
+ * POST /api/sessions
+ * Creates a new conversation session with optional initial model or goal.
+ */
+router.post('/', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const {
+      title,
+      provider = 'gemini',
+      model = 'gemini-2.5-flash',
+      goal = '',
+    } = req.body as {
+      title?: string;
+      provider?: ProviderId;
+      model?: string;
+      goal?: string;
+    };
+
+    const session = await Session.create({
+      title: title?.trim() || 'New Pithra Session',
+      activeProvider: provider,
+      activeModel: model,
+      workingMemory: {
+        goal,
+        decisions: [],
+        constraints: [],
+        activeEntities: [],
+      },
+    });
+
+    res.status(201).json({ session });
+  } catch (err) {
+    console.error('[Pithra /api/sessions POST] Error:', err);
+    res.status(500).json({ error: 'Failed to create session.' });
+  }
+});
+
+/**
+ * GET /api/sessions/:id
+ * Loads full session state (WorkingMemory, Checkpoint, Metrics) + chronological Turns.
+ */
+router.get('/:id', async (req: Request<{id: string}>, res: Response): Promise<void> => {
+  const { id } = req.params;
+
+  if (!Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: 'Invalid session ID.' });
+    return;
+  }
+
+  try {
+    const session = await Session.findById(id).lean();
+    if (!session) {
+      res.status(404).json({ error: 'Session not found.' });
+      return;
+    }
+
+    const turns = await Turn.find({ sessionId: session._id })
+      .sort({ turnIndex: 1 })
+      .lean();
+
+    res.json({ session, turns });
+  } catch (err) {
+    console.error('[Pithra /api/sessions/:id GET] Error:', err);
+    res.status(500).json({ error: 'Failed to load session details.' });
+  }
+});
+
+/**
+ * PATCH /api/sessions/:id/memory
+ * Persists user edits to WorkingMemory (or model/provider updates) from the Inspector sidebar.
+ */
+router.patch('/:id/memory', async (req: Request<{id: string}>, res: Response): Promise<void> => {
+  const { id } = req.params;
+
+  if (!Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: 'Invalid session ID.' });
+    return;
+  }
+
+  try {
+    const { workingMemory, activeProvider, activeModel, title } = req.body as {
+      workingMemory?: Partial<WorkingMemory>;
+      activeProvider?: ProviderId;
+      activeModel?: string;
+      title?: string;
+    };
+
+    const session = await Session.findById(id);
+    if (!session) {
+      res.status(404).json({ error: 'Session not found.' });
+      return;
+    }
+
+    if (workingMemory) {
+      session.workingMemory = {
+        goal: workingMemory.goal ?? session.workingMemory.goal,
+        decisions: workingMemory.decisions ?? session.workingMemory.decisions,
+        constraints: workingMemory.constraints ?? session.workingMemory.constraints,
+        activeEntities:
+          workingMemory.activeEntities ?? session.workingMemory.activeEntities,
+      };
+    }
+
+    if (activeProvider) session.activeProvider = activeProvider;
+    if (activeModel) session.activeModel = activeModel;
+    if (title?.trim()) session.title = title.trim();
+
+    await session.save();
+
+    res.json({ session });
+  } catch (err) {
+    console.error('[Pithra /api/sessions/:id/memory PATCH] Error:', err);
+    res.status(500).json({ error: 'Failed to update session memory.' });
+  }
+});
+
+/**
+ * POST /api/sessions/:id/compact
+ * Manually triggers Lane 2 compaction regardless of the 4,000-token threshold.
+ */
+router.post('/:id/compact', async (req: Request<{id: string}>, res: Response): Promise<void> => {
+  const { id } = req.params;
+
+  if (!Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: 'Invalid session ID.' });
+    return;
+  }
+
+  try {
+    const result = await maybeRunCompaction(id, { force: true });
+
+    if (!result.compacted) {
+      res.status(200).json({
+        compacted: false,
+        message: result.reason ?? 'Nothing to compact yet.',
+      });
+      return;
+    }
+
+    const updatedSession = await Session.findById(id).lean();
+    res.json({
+      compacted: true,
+      checkpointIndex: result.checkpointIndex,
+      workingMemory: result.workingMemory,
+      session: updatedSession,
+    });
+  } catch (err) {
+    console.error('[Pithra /api/sessions/:id/compact POST] Error:', err);
+    res.status(500).json({ error: 'Manual compaction failed.' });
+  }
+});
+
+/**
+ * DELETE /api/sessions/:id
+ * Deletes a session and cascades cleanup to its turns and offloaded artifacts.
+ */
+router.delete('/:id', async (req: Request<{id: string}>, res: Response): Promise<void> => {
+  const { id } = req.params;
+
+  if (!Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: 'Invalid session ID.' });
+    return;
+  }
+
+  try {
+    const objectId = new Types.ObjectId(id);
+    const deleted = await Session.findByIdAndDelete(objectId);
+
+    if (!deleted) {
+      res.status(404).json({ error: 'Session not found.' });
+      return;
+    }
+
+    await Promise.all([
+      Turn.deleteMany({ sessionId: objectId }),
+      Artifact.deleteMany({ sessionId: objectId }),
+    ]);
+
+    res.json({ deleted: true, sessionId: id });
+  } catch (err) {
+    console.error('[Pithra /api/sessions/:id DELETE] Error:', err);
+    res.status(500).json({ error: 'Failed to delete session.' });
+  }
+});
+
+export default router;

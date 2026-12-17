@@ -1,0 +1,182 @@
+import { Router, Request, Response } from 'express';
+import { Types } from 'mongoose';
+import { HarnessSSEEvent, ProviderId } from '../../shared/types';
+import { Session } from '../DB/Session';
+import { Turn } from '../DB/turn';
+import { getAdapter } from '../domain/llmPort';
+import { offloadArtifacts } from '../Engine/artifactOffloader';
+import { assemblePrompt } from '../Engine/promptAssembler';
+import { recordTurnTelemetry } from '../Engine/telemetryMeter';
+import { maybeRunCompaction } from '../Engine/compactorWorker';
+import { countTokens } from '../Engine/tokenCounter';
+
+const router = Router();
+
+interface ChatRequestBody {
+  sessionId: string;
+  message: string;
+  provider?: ProviderId;
+  model?: string;
+}
+
+/**
+ * Helper to emit typed Server-Sent Events (SSE) matching shared/types.ts
+ */
+function sendSSE(res: Response, event: HarnessSSEEvent): void {
+  if (!res.writableEnded) {
+    res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+  }
+}
+
+/**
+ * POST /api/chat
+ * Lane 1 Foreground Pipeline:
+ * Handles mid-thread model switches, artifact offloading, cache-safe assembly,
+ * real-time SSE token streaming, telemetry metering, and triggers Lane 2 compaction.
+ */
+router.post('/', async (req: Request, res: Response): Promise<void> => {
+  const { sessionId, message, provider, model } = req.body as ChatRequestBody;
+
+  // Validate inputs before opening the SSE stream
+  if (!sessionId || !Types.ObjectId.isValid(sessionId)) {
+    res.status(400).json({ error: 'A valid sessionId is required.' });
+    return;
+  }
+
+  if (!message || !message.trim()) {
+    res.status(400).json({ error: 'Message content cannot be empty.' });
+    return;
+  }
+
+  const session = await Session.findById(sessionId);
+  if (!session) {
+    res.status(404).json({ error: 'Session not found.' });
+    return;
+  }
+
+  // Configure headers for unbuffered real-time SSE streaming through reverse proxies
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders();
+
+  try {
+    // 1. Handle mid-conversation model/provider switching if changed in UI
+    let sessionDirty = false;
+    if (provider && provider !== session.activeProvider) {
+      session.activeProvider = provider;
+      sessionDirty = true;
+    }
+    if (model && model !== session.activeModel) {
+      session.activeModel = model;
+      sessionDirty = true;
+    }
+
+    // Determine next sequential turn index for this session
+    const lastTurn = await Turn.findOne({ sessionId: session._id })
+      .sort({ turnIndex: -1 })
+      .lean();
+    const userTurnIndex = (lastTurn?.turnIndex ?? 0) + 1;
+    const assistantTurnIndex = userTurnIndex + 1;
+
+    // Auto-title the session from the first user prompt
+    if (userTurnIndex === 1 && session.title === 'New Pithra Session') {
+      session.title = message.trim().slice(0, 50);
+      sessionDirty = true;
+    }
+
+    if (sessionDirty) {
+      await session.save();
+    }
+
+    // 2. Stage 1 Pipeline: Offload large logs/code (>1,500 tokens) to MongoDB
+    const offloadResult = await offloadArtifacts(session._id, message);
+
+    if (offloadResult.wasOffloaded) {
+      sendSSE(res, {
+        type: 'status',
+        step: 'offloading_artifact',
+        detail: `Offloaded ${offloadResult.rawTokens.toLocaleString()} tokens to MongoDB (${offloadResult.finalTokens} tokens kept in prompt)`,
+      });
+    }
+
+    // 3. Persist the canonical user turn
+    await Turn.create({
+      sessionId: session._id,
+      turnIndex: userTurnIndex,
+      role: 'user',
+      content: offloadResult.processedContent,
+      provider: session.activeProvider,
+      model: session.activeModel,
+      artifactIds: offloadResult.artifactIds,
+      tokenCount: offloadResult.finalTokens,
+      isCompacted: false,
+    });
+
+    // 4. Stage 2 Pipeline: Assemble cache-safe CanonicalPromptPayload
+    const assembleResult = await assemblePrompt(session);
+
+    // 5. Hexagonal Boundary: Select active provider adapter & stream tokens
+    const adapter = getAdapter(session.activeProvider);
+
+    const { fullText, usage: adapterUsage } = await adapter.streamChat(
+      assembleResult.payload,
+      (chunk) => {
+        sendSSE(res, { type: 'token', text: chunk });
+      }
+    );
+
+    // 6. Persist the assistant's response turn
+    const completionTokens =
+      adapterUsage.completionTokens > 0
+        ? adapterUsage.completionTokens
+        : countTokens(fullText);
+
+    await Turn.create({
+      sessionId: session._id,
+      turnIndex: assistantTurnIndex,
+      role: 'assistant',
+      content: fullText,
+      provider: session.activeProvider,
+      model: session.activeModel,
+      artifactIds: [],
+      tokenCount: completionTokens,
+      isCompacted: false,
+    });
+
+    // 7. Stage 3 Pipeline: Record exact token & dollar savings in MongoDB
+    const telemetry = await recordTurnTelemetry({
+      sessionId: session._id,
+      model: session.activeModel,
+      adapterUsage,
+      estimatedAssembledTokens: assembleResult.estimatedAssembledTokens,
+      naiveHistoryTokens: assembleResult.naiveHistoryTokens,
+    });
+
+    sendSSE(res, {
+      type: 'usage',
+      usage: telemetry.usage,
+      cumulativeSavedPct: telemetry.cumulativeSavedPct,
+    });
+
+    sendSSE(res, {
+      type: 'done',
+      turnIndex: assistantTurnIndex,
+    });
+
+    res.end();
+
+    // 8. Lane 2 Async Worker: Trigger background compaction without blocking the user
+    void maybeRunCompaction(session._id);
+  } catch (err) {
+    console.error('[Pithra /api/chat] Stream error:', err);
+    sendSSE(res, {
+      type: 'error',
+      message: err instanceof Error ? err.message : 'Unexpected harness error.',
+    });
+    res.end();
+  }
+});
+
+export default router;
