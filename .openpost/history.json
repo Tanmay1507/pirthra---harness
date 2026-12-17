@@ -1,0 +1,1719 @@
+[
+  {
+    "id": "1797486115688",
+    "timestamp": 1797486115688,
+    "request": {
+      "id": "1797486115646",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/health",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 404,
+      "statusText": "Not Found",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "33",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:41:55 GMT",
+        "etag": "W/\"21-nLVP3TYcrkfjpGw/zsjEyHRodFE\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"message\":\"❌ Route not found\"}",
+      "time": 35,
+      "size": 33,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486162523",
+    "timestamp": 1797486162523,
+    "request": {
+      "id": "1797486162513",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://localhost:3000/api/health",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 404,
+      "statusText": "Not Found",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "33",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:42:42 GMT",
+        "etag": "W/\"21-nLVP3TYcrkfjpGw/zsjEyHRodFE\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"message\":\"❌ Route not found\"}",
+      "time": 6,
+      "size": 33,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486193077",
+    "timestamp": 1797486193077,
+    "request": {
+      "id": "1797486193066",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://localhost:3000/api/helth",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 404,
+      "statusText": "Not Found",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "33",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:43:13 GMT",
+        "etag": "W/\"21-nLVP3TYcrkfjpGw/zsjEyHRodFE\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"message\":\"❌ Route not found\"}",
+      "time": 8,
+      "size": 33,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486210830",
+    "timestamp": 1797486210830,
+    "request": {
+      "id": "1797486210822",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/helth",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 404,
+      "statusText": "Not Found",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "33",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:43:30 GMT",
+        "etag": "W/\"21-nLVP3TYcrkfjpGw/zsjEyHRodFE\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"message\":\"❌ Route not found\"}",
+      "time": 5,
+      "size": 33,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486283966",
+    "timestamp": 1797486283966,
+    "request": {
+      "id": "1797486283960",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 0,
+      "statusText": "Error",
+      "headers": {},
+      "body": "Request failed: Request with GET/HEAD method cannot have body.",
+      "time": 3,
+      "size": 0,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486292423",
+    "timestamp": 1797486292423,
+    "request": {
+      "id": "1797486292330",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 201,
+      "statusText": "Created",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "503",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:44:52 GMT",
+        "etag": "W/\"1f7-N198uCnednppMU8yUHytHX5wcGo\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"workingMemory\":{\"goal\":\"\",\"decisions\":[],\"constraints\":[],\"activeEntities\":[]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:44:52.404Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"_id\":\"6b2376d457f34b905061ad3b\",\"createdAt\":\"2026-12-17T05:44:52.410Z\",\"updatedAt\":\"2026-12-17T05:44:52.410Z\",\"__v\":0}}",
+      "time": 88,
+      "size": 503,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486376730",
+    "timestamp": 1797486376730,
+    "request": {
+      "id": "1797486376714",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{ \"title\": \"Auth Refactor\", \"provider\": \"openrouter\", \"model\": \"anthropic/claude-sonnet-4\", \"goal\": \"Migrate JWT to cookies\" }"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 201,
+      "statusText": "Created",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "533",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:46:16 GMT",
+        "etag": "W/\"215-61orkOI4cHtyusAJDy4IBmzqtRI\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"workingMemory\":{\"goal\":\"Migrate JWT to cookies\",\"decisions\":[],\"constraints\":[],\"activeEntities\":[]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:46:16.723Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"_id\":\"6b23772857f34b905061ad3c\",\"createdAt\":\"2026-12-17T05:46:16.725Z\",\"updatedAt\":\"2026-12-17T05:46:16.725Z\",\"__v\":0}}",
+      "time": 13,
+      "size": 533,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486426889",
+    "timestamp": 1797486426889,
+    "request": {
+      "id": "1797486426875",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{ \"title\": \"Auth Refactor\", \"provider\": \"openrouter\", \"model\": \"anthropic/claude-sonnet-4\", \"goal\": \"Migrate JWT to cookies\" }"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 201,
+      "statusText": "Created",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "533",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:47:06 GMT",
+        "etag": "W/\"215-IC2Gd+M3HW5t94P9zbOKSzTJgu4\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"workingMemory\":{\"goal\":\"Migrate JWT to cookies\",\"decisions\":[],\"constraints\":[],\"activeEntities\":[]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:47:06.883Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"_id\":\"6b23775a57f34b905061ad3d\",\"createdAt\":\"2026-12-17T05:47:06.884Z\",\"updatedAt\":\"2026-12-17T05:47:06.884Z\",\"__v\":0}}",
+      "time": 11,
+      "size": 533,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486458147",
+    "timestamp": 1797486458147,
+    "request": {
+      "id": "1797486458134",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 201,
+      "statusText": "Created",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "503",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:47:38 GMT",
+        "etag": "W/\"1f7-BcCS1LPnvuN/QadUvmfEf/AOuZ8\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"workingMemory\":{\"goal\":\"\",\"decisions\":[],\"constraints\":[],\"activeEntities\":[]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:47:38.141Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"_id\":\"6b23777a57f34b905061ad3e\",\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:47:38.141Z\",\"__v\":0}}",
+      "time": 10,
+      "size": 503,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486479645",
+    "timestamp": 1797486479645,
+    "request": {
+      "id": "1797486479641",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 0,
+      "statusText": "Error",
+      "headers": {},
+      "body": "Request failed: Request with GET/HEAD method cannot have body.",
+      "time": 2,
+      "size": 0,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486498263",
+    "timestamp": 1797486498263,
+    "request": {
+      "id": "1797486498220",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "1246",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:48:18 GMT",
+        "etag": "W/\"4de-OdCmuNY+6we5yxKm1MicPknwatk\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"sessions\":[{\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:47:38.141Z\"},{\"_id\":\"6b23775a57f34b905061ad3d\",\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:06.884Z\",\"updatedAt\":\"2026-12-17T05:47:06.884Z\"},{\"_id\":\"6b23772857f34b905061ad3c\",\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:46:16.725Z\",\"updatedAt\":\"2026-12-17T05:46:16.725Z\"},{\"_id\":\"6b2376d457f34b905061ad3b\",\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:44:52.410Z\",\"updatedAt\":\"2026-12-17T05:44:52.410Z\"}]}",
+      "time": 41,
+      "size": 1246,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486562298",
+    "timestamp": 1797486562298,
+    "request": {
+      "id": "1797486562290",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions /6b23777a57f34b905061ad3e",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 404,
+      "statusText": "Not Found",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "33",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:49:22 GMT",
+        "etag": "W/\"21-nLVP3TYcrkfjpGw/zsjEyHRodFE\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"message\":\"❌ Route not found\"}",
+      "time": 6,
+      "size": 33,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486569333",
+    "timestamp": 1797486569333,
+    "request": {
+      "id": "1797486569310",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b905061ad3e",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "514",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:49:29 GMT",
+        "etag": "W/\"202-Yr83Yt/ZsVdH8ZQOCrVzhNljbig\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"workingMemory\":{\"goal\":\"\",\"decisions\":[],\"constraints\":[],\"activeEntities\":[]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:47:38.141Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:47:38.141Z\",\"__v\":0},\"turns\":[]}",
+      "time": 20,
+      "size": 514,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486587819",
+    "timestamp": 1797486587819,
+    "request": {
+      "id": "1797486587794",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b9050ad3e",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "31",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:49:47 GMT",
+        "etag": "W/\"1f-f2Dbcthj570qU8eyfRov3qOvnvc\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"Invalid session ID.\"}",
+      "time": 10,
+      "size": 31,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486609492",
+    "timestamp": 1797486609492,
+    "request": {
+      "id": "1797486609482",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions/000000000000000000000000",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 404,
+      "statusText": "Not Found",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "30",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:50:09 GMT",
+        "etag": "W/\"1e-qG+7YiSGzF6LzEWU0cNmU5K9MM4\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"Session not found.\"}",
+      "time": 8,
+      "size": 30,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486639148",
+    "timestamp": 1797486639148,
+    "request": {
+      "id": "1797486639140",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b90506ad3e",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "31",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:50:39 GMT",
+        "etag": "W/\"1f-f2Dbcthj570qU8eyfRov3qOvnvc\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"Invalid session ID.\"}",
+      "time": 5,
+      "size": 31,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486646973",
+    "timestamp": 1797486646973,
+    "request": {
+      "id": "1797486646960",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b905061ad3e",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none",
+        "raw": ""
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "514",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:50:46 GMT",
+        "etag": "W/\"202-Yr83Yt/ZsVdH8ZQOCrVzhNljbig\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"workingMemory\":{\"goal\":\"\",\"decisions\":[],\"constraints\":[],\"activeEntities\":[]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:47:38.141Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:47:38.141Z\",\"__v\":0},\"turns\":[]}",
+      "time": 11,
+      "size": 514,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486689310",
+    "timestamp": 1797486689310,
+    "request": {
+      "id": "1797486689306",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b905061ad3e/memory",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"title\": \"Pithra Token Test\",\n  \"workingMemory\": {\n    \"goal\": \"Validate mid-thread switching and artifact offloading\",\n    \"decisions\": [\"Use Gemini Flash for Lane 2 compaction\"],\n    \"constraints\": [\"Keep static prompt prefix unchanged between checkpoints\"],\n    \"activeEntities\": [\n      { \"name\": \"LLMPort\", \"summary\": \"Hexagonal provider interface\" }\n    ]\n  }\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 0,
+      "statusText": "Error",
+      "headers": {},
+      "body": "Request failed: Request with GET/HEAD method cannot have body.",
+      "time": 2,
+      "size": 0,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486695083",
+    "timestamp": 1797486695083,
+    "request": {
+      "id": "1797486695056",
+      "name": "New Request",
+      "method": "PATCH",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b905061ad3e/memory",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"title\": \"Pithra Token Test\",\n  \"workingMemory\": {\n    \"goal\": \"Validate mid-thread switching and artifact offloading\",\n    \"decisions\": [\"Use Gemini Flash for Lane 2 compaction\"],\n    \"constraints\": [\"Keep static prompt prefix unchanged between checkpoints\"],\n    \"activeEntities\": [\n      { \"name\": \"LLMPort\", \"summary\": \"Hexagonal provider interface\" }\n    ]\n  }\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "711",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:51:35 GMT",
+        "etag": "W/\"2c7-vAYosm82zyGZoIa9l2K6DvkUQpI\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"workingMemory\":{\"goal\":\"Validate mid-thread switching and artifact offloading\",\"decisions\":[\"Use Gemini Flash for Lane 2 compaction\"],\"constraints\":[\"Keep static prompt prefix unchanged between checkpoints\"],\"activeEntities\":[{\"name\":\"LLMPort\",\"summary\":\"Hexagonal provider interface\"}]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:47:38.141Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"Pithra Token Test\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:51:35.071Z\",\"__v\":0}}",
+      "time": 24,
+      "size": 711,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486774096",
+    "timestamp": 1797486774096,
+    "request": {
+      "id": "1797486774064",
+      "name": "New Request",
+      "method": "PATCH",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b905061ad3e/memory",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"activeProvider\": \"openrouter\",\n  \"activeModel\": \"deepseek/deepseek-chat\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "721",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:52:54 GMT",
+        "etag": "W/\"2d1-qZ8J5Y4mdxWUtYSXCIL2lLHC/sI\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"workingMemory\":{\"goal\":\"Validate mid-thread switching and artifact offloading\",\"decisions\":[\"Use Gemini Flash for Lane 2 compaction\"],\"constraints\":[\"Keep static prompt prefix unchanged between checkpoints\"],\"activeEntities\":[{\"name\":\"LLMPort\",\"summary\":\"Hexagonal provider interface\"}]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:47:38.141Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"Pithra Token Test\",\"activeProvider\":\"openrouter\",\"activeModel\":\"deepseek/deepseek-chat\",\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:52:54.083Z\",\"__v\":0}}",
+      "time": 27,
+      "size": 721,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486784149",
+    "timestamp": 1797486784149,
+    "request": {
+      "id": "1797486784132",
+      "name": "New Request",
+      "method": "PATCH",
+      "url": "http://127.0.0.1:3000/api/sessions/6b237a57f34b905061ad3e/memory",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"activeProvider\": \"openrouter\",\n  \"activeModel\": \"deepseek/deepseek-chat\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "31",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:53:04 GMT",
+        "etag": "W/\"1f-f2Dbcthj570qU8eyfRov3qOvnvc\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"Invalid session ID.\"}",
+      "time": 12,
+      "size": 31,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486791937",
+    "timestamp": 1797486791937,
+    "request": {
+      "id": "1797486791900",
+      "name": "New Request",
+      "method": "PATCH",
+      "url": "http://127.0.0.1:3000/api/sessions/6b23777a57f34b905061ad3e/memory",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"activeProvider\": \"openrouter\",\n  \"activeModel\": \"deepseek/deepseek-chat\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "721",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:53:11 GMT",
+        "etag": "W/\"2d1-qZ8J5Y4mdxWUtYSXCIL2lLHC/sI\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"session\":{\"workingMemory\":{\"goal\":\"Validate mid-thread switching and artifact offloading\",\"decisions\":[\"Use Gemini Flash for Lane 2 compaction\"],\"constraints\":[\"Keep static prompt prefix unchanged between checkpoints\"],\"activeEntities\":[{\"name\":\"LLMPort\",\"summary\":\"Hexagonal provider interface\"}]},\"latestCheckpoint\":{\"summary\":\"\",\"compactedUpToTurnIndex\":0,\"updatedAt\":\"2026-12-17T05:47:38.141Z\"},\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"Pithra Token Test\",\"activeProvider\":\"openrouter\",\"activeModel\":\"deepseek/deepseek-chat\",\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:52:54.083Z\",\"__v\":0}}",
+      "time": 30,
+      "size": 721,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486834689",
+    "timestamp": 1797486834689,
+    "request": {
+      "id": "1797486834653",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"provider\": \"gemini\",\n  \"model\": \"gemini-2.5-flash\",\n  \"message\": \"Remember our project codename is ORION-9 and we are deploying on port 5000. Reply in one short sentence confirming.\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "42",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:53:54 GMT",
+        "etag": "W/\"2a-PKmP+taOQmvSwnKy0b2KCltjQyg\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"A valid sessionId is required.\"}",
+      "time": 25,
+      "size": 42,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486886191",
+    "timestamp": 1797486886191,
+    "request": {
+      "id": "1797486886172",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"{6b23777a57f34b905061ad3e}\",\n  \"provider\": \"gemini\",\n  \"model\": \"gemini-2.5-flash\",\n  \"message\": \"Remember our project codename is ORION-9 and we are deploying on port 5000. Reply in one short sentence confirming.\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "42",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:54:46 GMT",
+        "etag": "W/\"2a-PKmP+taOQmvSwnKy0b2KCltjQyg\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"A valid sessionId is required.\"}",
+      "time": 13,
+      "size": 42,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797486896376",
+    "timestamp": 1797486896377,
+    "request": {
+      "id": "1797486896359",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"{{6b23777a57f34b905061ad3e}}\",\n  \"provider\": \"gemini\",\n  \"model\": \"gemini-2.5-flash\",\n  \"message\": \"Remember our project codename is ORION-9 and we are deploying on port 5000. Reply in one short sentence confirming.\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "42",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:54:56 GMT",
+        "etag": "W/\"2a-PKmP+taOQmvSwnKy0b2KCltjQyg\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"A valid sessionId is required.\"}",
+      "time": 12,
+      "size": 42,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797487073562",
+    "timestamp": 1797487073562,
+    "request": {
+      "id": "1797487073541",
+      "name": "New Request",
+      "method": "GET",
+      "url": "http://127.0.0.1:3000/api/sessions",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "none"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "1255",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:57:53 GMT",
+        "etag": "W/\"4e7-3M82/lvm4K4bwtwLTQ2Na6N0SYc\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"sessions\":[{\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"Pithra Token Test\",\"activeProvider\":\"openrouter\",\"activeModel\":\"deepseek/deepseek-chat\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:52:54.083Z\"},{\"_id\":\"6b23775a57f34b905061ad3d\",\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:06.884Z\",\"updatedAt\":\"2026-12-17T05:47:06.884Z\"},{\"_id\":\"6b23772857f34b905061ad3c\",\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:46:16.725Z\",\"updatedAt\":\"2026-12-17T05:46:16.725Z\"},{\"_id\":\"6b2376d457f34b905061ad3b\",\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:44:52.410Z\",\"updatedAt\":\"2026-12-17T05:44:52.410Z\"}]}",
+      "time": 15,
+      "size": 1255,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797487110301",
+    "timestamp": 1797487110301,
+    "request": {
+      "id": "1797487110256",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"6b23777a57f34b905061ad3e\"\n  \"provider\": \"gemini\",\n  \"model\": \"gemini-2.5-flash\",\n  \"message\": \"Remember our project codename is ORION-9 and we are deploying on port 5000. Reply in one short sentence confirming.\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "95",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 05:58:30 GMT",
+        "etag": "W/\"5f-BmIfLT8CyamdvUcVJYBvlCDM/10\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"message\":\"Expected ',' or '}' after property value in JSON at position 46 (line 3 column 3)\"}",
+      "time": 35,
+      "size": 95,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797487185724",
+    "timestamp": 1797487185724,
+    "request": {
+      "id": "1797487183806",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"6b23777a57f34b905061ad3e\",\n  \"provider\": \"gemini\",\n  \"model\": \"gemini-2.5-flash\",\n  \"message\": \"Remember our project codename is ORION-9 and we are deploying on port 5000. Reply in one short sentence confirming.\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "content-type": "text/event-stream",
+        "date": "Thu, 17 Dec 2026 05:59:43 GMT",
+        "transfer-encoding": "chunked",
+        "x-accel-buffering": "no",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"type\":\"error\",\"message\":\"{\\\"error\\\":{\\\"message\\\":\\\"{\\\\n  \\\\\\\"error\\\\\\\": {\\\\n    \\\\\\\"code\\\\\\\": 404,\\\\n    \\\\\\\"message\\\\\\\": \\\\\\\"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).\\\\\\\",\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"NOT_FOUND\\\\\\\"\\\\n  }\\\\n}\\\\n\\\",\\\"code\\\":404,\\\"status\\\":\\\"Not Found\\\"}}\"}",
+      "time": 16,
+      "size": 496,
+      "streaming": false,
+      "events": [
+        {
+          "data": "{\"type\":\"error\",\"message\":\"{\\\"error\\\":{\\\"message\\\":\\\"{\\\\n  \\\\\\\"error\\\\\\\": {\\\\n    \\\\\\\"code\\\\\\\": 404,\\\\n    \\\\\\\"message\\\\\\\": \\\\\\\"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).\\\\\\\",\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"NOT_FOUND\\\\\\\"\\\\n  }\\\\n}\\\\n\\\",\\\"code\\\":404,\\\"status\\\":\\\"Not Found\\\"}}\"}",
+          "event": "error",
+          "timestamp": 1797487185719
+        }
+      ],
+      "streamDuration": 1897,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797487615981",
+    "timestamp": 1797487615981,
+    "request": {
+      "id": "1797487615151",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"6b23777a57f34b905061ad3e\",\n  \"provider\": \"gemini\",\n  \"model\": \"gemini-2.5-flash\",\n  \"message\": \"Remember our project codename is ORION-9 and we are deploying on port 5000. Reply in one short sentence confirming.\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "content-type": "text/event-stream",
+        "date": "Thu, 17 Dec 2026 06:06:55 GMT",
+        "transfer-encoding": "chunked",
+        "x-accel-buffering": "no",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"type\":\"error\",\"message\":\"{\\\"error\\\":{\\\"message\\\":\\\"{\\\\n  \\\\\\\"error\\\\\\\": {\\\\n    \\\\\\\"code\\\\\\\": 404,\\\\n    \\\\\\\"message\\\\\\\": \\\\\\\"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).\\\\\\\",\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"NOT_FOUND\\\\\\\"\\\\n  }\\\\n}\\\\n\\\",\\\"code\\\":404,\\\"status\\\":\\\"Not Found\\\"}}\"}",
+      "time": 153,
+      "size": 496,
+      "streaming": false,
+      "events": [
+        {
+          "data": "{\"type\":\"error\",\"message\":\"{\\\"error\\\":{\\\"message\\\":\\\"{\\\\n  \\\\\\\"error\\\\\\\": {\\\\n    \\\\\\\"code\\\\\\\": 404,\\\\n    \\\\\\\"message\\\\\\\": \\\\\\\"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).\\\\\\\",\\\\n    \\\\\\\"status\\\\\\\": \\\\\\\"NOT_FOUND\\\\\\\"\\\\n  }\\\\n}\\\\n\\\",\\\"code\\\":404,\\\"status\\\":\\\"Not Found\\\"}}\"}",
+          "event": "error",
+          "timestamp": 1797487615979
+        }
+      ],
+      "streamDuration": 670,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797487722070",
+    "timestamp": 1797487722070,
+    "request": {
+      "id": "1797487716737",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"6b23777a57f34b905061ad3e\",\n  \"provider\": \"gemini\",\n  \"model\": \"gemini-3.5-flash-lite\",\n  \"message\": \"Remember our project codename is ORION-9 and we are deploying on port 5000. Reply in one short sentence confirming.\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "content-type": "text/event-stream",
+        "date": "Thu, 17 Dec 2026 06:08:36 GMT",
+        "transfer-encoding": "chunked",
+        "x-accel-buffering": "no",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"type\":\"token\",\"text\":\"Project codename OR\"}\n{\"type\":\"token\",\"text\":\"ION-9 confirmed deploying on port 5000.\"}\n{\"type\":\"usage\",\"usage\":{\"promptTokens\":328,\"cachedTokens\":0,\"completionTokens\":17,\"naivePromptTokens\":328,\"savedTokens\":0},\"cumulativeSavedPct\":0}\n{\"type\":\"done\",\"turnIndex\":4}",
+      "time": 134,
+      "size": 289,
+      "streaming": false,
+      "events": [
+        {
+          "data": "{\"type\":\"token\",\"text\":\"Project codename OR\"}",
+          "event": "token",
+          "timestamp": 1797487721812
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"ION-9 confirmed deploying on port 5000.\"}",
+          "event": "token",
+          "timestamp": 1797487721818
+        },
+        {
+          "data": "{\"type\":\"usage\",\"usage\":{\"promptTokens\":328,\"cachedTokens\":0,\"completionTokens\":17,\"naivePromptTokens\":328,\"savedTokens\":0},\"cumulativeSavedPct\":0}",
+          "event": "usage",
+          "timestamp": 1797487722067
+        },
+        {
+          "data": "{\"type\":\"done\",\"turnIndex\":4}",
+          "event": "done",
+          "timestamp": 1797487722068
+        }
+      ],
+      "streamDuration": 5192,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797487838991",
+    "timestamp": 1797487838991,
+    "request": {
+      "id": "1797487838127",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"6b23777a57f34b905061ad3e\",\n  \"provider\": \"openrouter\",\n  \"model\": \"anthropic/claude-sonnet-4\",\n  \"message\": \"What is our project codename and deployment port from the previous turn?\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "content-type": "text/event-stream",
+        "date": "Thu, 17 Dec 2026 06:10:38 GMT",
+        "transfer-encoding": "chunked",
+        "x-accel-buffering": "no",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"type\":\"error\",\"message\":\"404 anthropic/claude-sonnet-4 is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models\"}",
+      "time": 32,
+      "size": 188,
+      "streaming": false,
+      "events": [
+        {
+          "data": "{\"type\":\"error\",\"message\":\"404 anthropic/claude-sonnet-4 is no longer available on OpenRouter: no provider serves this model anymore. See available models at https://openrouter.ai/models\"}",
+          "event": "error",
+          "timestamp": 1797487838988
+        }
+      ],
+      "streamDuration": 825,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797488054827",
+    "timestamp": 1797488054827,
+    "request": {
+      "id": "1797488048661",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"6b23777a57f34b905061ad3e\",\n  \"provider\": \"openrouter\",\n  \"model\": \"z-ai/glm-5.3:free\",\n  \"message\": \"What is our project codename and deployment port from the previous turn?\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "content-type": "text/event-stream",
+        "date": "Thu, 17 Dec 2026 06:14:08 GMT",
+        "transfer-encoding": "chunked",
+        "x-accel-buffering": "no",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"type\":\"token\",\"text\":\"Our project codename \"}\n{\"type\":\"token\",\"text\":\"is \"}\n{\"type\":\"token\",\"text\":\"ORION-9 \"}\n{\"type\":\"token\",\"text\":\"and we are deploying \"}\n{\"type\":\"token\",\"text\":\"on port \"}\n{\"type\":\"token\",\"text\":\"5000, as \"}\n{\"type\":\"token\",\"text\":\"confirmed \"}\n{\"type\":\"token\",\"text\":\"in the previous \"}\n{\"type\":\"token\",\"text\":\"turn.\"}\n{\"type\":\"usage\",\"usage\":{\"promptTokens\":363,\"cachedTokens\":0,\"completionTokens\":127,\"naivePromptTokens\":363,\"savedTokens\":0},\"cumulativeSavedPct\":0}\n{\"type\":\"done\",\"turnIndex\":7}",
+      "time": 17,
+      "size": 522,
+      "streaming": false,
+      "events": [
+        {
+          "data": "{\"type\":\"token\",\"text\":\"Our project codename \"}",
+          "event": "token",
+          "timestamp": 1797488054006
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"is \"}",
+          "event": "token",
+          "timestamp": 1797488054006
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"ORION-9 \"}",
+          "event": "token",
+          "timestamp": 1797488054011
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"and we are deploying \"}",
+          "event": "token",
+          "timestamp": 1797488054012
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"on port \"}",
+          "event": "token",
+          "timestamp": 1797488054012
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"5000, as \"}",
+          "event": "token",
+          "timestamp": 1797488054013
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"confirmed \"}",
+          "event": "token",
+          "timestamp": 1797488054788
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"in the previous \"}",
+          "event": "token",
+          "timestamp": 1797488054789
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"turn.\"}",
+          "event": "token",
+          "timestamp": 1797488054789
+        },
+        {
+          "data": "{\"type\":\"usage\",\"usage\":{\"promptTokens\":363,\"cachedTokens\":0,\"completionTokens\":127,\"naivePromptTokens\":363,\"savedTokens\":0},\"cumulativeSavedPct\":0}",
+          "event": "usage",
+          "timestamp": 1797488054824
+        },
+        {
+          "data": "{\"type\":\"done\",\"turnIndex\":7}",
+          "event": "done",
+          "timestamp": 1797488054825
+        }
+      ],
+      "streamDuration": 6142,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797488144954",
+    "timestamp": 1797488144954,
+    "request": {
+      "id": "1797488142256",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{\n  \"sessionId\": \"6b23777a57f34b905061ad3e\",\n   \"provider\": \"gemini\",\n  \"model\": \"gemini-3.5-flash-lite\",\n  \"message\": \"What caused this crash?\\n```log\\n[2026-12-17 10:00:01] INFO Starting server...\\n[2026-12-17 10:00:02] WARN Retrying DB pool connection attempt 1...\\n[2026-12-17 10:00:03] ERROR MongooseServerSelectionError: connect ECONNREFUSED 127.0.0.1:27017\\n```\"\n}"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 200,
+      "statusText": "OK",
+      "headers": {
+        "cache-control": "no-cache, no-transform",
+        "connection": "keep-alive",
+        "content-type": "text/event-stream",
+        "date": "Thu, 17 Dec 2026 06:15:42 GMT",
+        "transfer-encoding": "chunked",
+        "x-accel-buffering": "no",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"type\":\"token\",\"text\":\"This crash\"}\n{\"type\":\"token\",\"text\":\" was caused by a database connection failure (`MongooseServerSelectionError: connect ECONNREFUSED 1\"}\n{\"type\":\"token\",\"text\":\"27.0.0.1:27017`), meaning the Node.js application could not connect\"}\n{\"type\":\"token\",\"text\":\" to a local MongoDB instance running on port 27017 because the database server is either not running or not\"}\n{\"type\":\"token\",\"text\":\" accepting connections.\"}\n{\"type\":\"usage\",\"usage\":{\"promptTokens\":524,\"cachedTokens\":0,\"completionTokens\":74,\"naivePromptTokens\":548,\"savedTokens\":24},\"cumulativeSavedPct\":1.9}\n{\"type\":\"done\",\"turnIndex\":9}",
+      "time": 27,
+      "size": 621,
+      "streaming": false,
+      "events": [
+        {
+          "data": "{\"type\":\"token\",\"text\":\"This crash\"}",
+          "event": "token",
+          "timestamp": 1797488144900
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\" was caused by a database connection failure (`MongooseServerSelectionError: connect ECONNREFUSED 1\"}",
+          "event": "token",
+          "timestamp": 1797488144904
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\"27.0.0.1:27017`), meaning the Node.js application could not connect\"}",
+          "event": "token",
+          "timestamp": 1797488144906
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\" to a local MongoDB instance running on port 27017 because the database server is either not running or not\"}",
+          "event": "token",
+          "timestamp": 1797488144911
+        },
+        {
+          "data": "{\"type\":\"token\",\"text\":\" accepting connections.\"}",
+          "event": "token",
+          "timestamp": 1797488144913
+        },
+        {
+          "data": "{\"type\":\"usage\",\"usage\":{\"promptTokens\":524,\"cachedTokens\":0,\"completionTokens\":74,\"naivePromptTokens\":548,\"savedTokens\":24},\"cumulativeSavedPct\":1.9}",
+          "event": "usage",
+          "timestamp": 1797488144948
+        },
+        {
+          "data": "{\"type\":\"done\",\"turnIndex\":9}",
+          "event": "done",
+          "timestamp": 1797488144949
+        }
+      ],
+      "streamDuration": 2661,
+      "cookies": []
+    }
+  },
+  {
+    "id": "1797488276886",
+    "timestamp": 1797488276886,
+    "request": {
+      "id": "1797488276853",
+      "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{ \"sessionId\": \"bad-id\", \"message\": \"Hi\" }\n"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true
+    },
+    "response": {
+      "status": 400,
+      "statusText": "Bad Request",
+      "headers": {
+        "connection": "keep-alive",
+        "content-length": "42",
+        "content-type": "application/json; charset=utf-8",
+        "date": "Thu, 17 Dec 2026 06:17:56 GMT",
+        "etag": "W/\"2a-PKmP+taOQmvSwnKy0b2KCltjQyg\"",
+        "keep-alive": "timeout=5",
+        "x-powered-by": "Express"
+      },
+      "body": "{\"error\":\"A valid sessionId is required.\"}",
+      "time": 24,
+      "size": 42,
+      "cookies": []
+    }
+  }
+]

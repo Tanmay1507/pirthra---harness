@@ -1,11 +1,34 @@
 import express , {Request , Response} from "express";
 import "dotenv/config";
 import { timeStamp } from "node:console";
+import chatRouter from "./Router/chat"
+import sessionsRouter from './Router/sessions'
+// import cookieParser from "cookie-parser";
+import connectDB from "../util/db.config"
 
-const app = express()
+const app = express();
 const PORT : number = Number( process.env.PORT)|| 5000;
 
-app.use(express.json())
+connectDB();
+app.use(express.json());
+// app.use(cookieParser());
+app.use ("/api/chat/",chatRouter);
+app.use("/api/sessions",sessionsRouter);
+
+
+app.use((req, res) => {
+  res.status(404).json({ message: "❌ Route not found" });
+});
+
+
+app.use((err:any, req:any, res:any, next:any) => {
+  console.error("🔥 GLOBAL ERROR:", err.stack);
+  res.status(err.status || 500).json({
+    message: err.message || "Internal server error",
+    error: process.env.NODE_ENV === "development" ? err.stack : undefined,
+  });
+});
+
 
 app.get ("/api/helth" , (req: Request,res:Response)=>{
     res.json({

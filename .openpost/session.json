@@ -4,8 +4,110 @@
       "id": "17972511406837l1l",
       "tabKind": "request",
       "name": "New Request",
+      "method": "POST",
+      "url": "http://127.0.0.1:3000/api/chat",
+      "params": [],
+      "headers": [
+        {
+          "key": "Accept",
+          "value": "application/json",
+          "enabled": true
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/json",
+          "enabled": true
+        }
+      ],
+      "body": {
+        "type": "json",
+        "raw": "{ \"sessionId\": \"{{sessionId}}\", \"message\": \"   \" }"
+      },
+      "auth": {
+        "type": "none"
+      },
+      "inheritAuth": true,
+      "inheritScripts": false,
+      "preRequestScript": "",
+      "testScript": "",
+      "testRules": [],
+      "setVariables": [],
+      "activeTab": "body",
+      "sourceRequestId": null,
+      "sourceCollectionId": null,
+      "sourceFolderPath": null,
+      "sourceScope": "local",
+      "proxyId": null,
+      "certificateConfig": null,
+      "inheritCertificate": false,
+      "response": {
+        "status": 400,
+        "statusText": "Bad Request",
+        "headers": {
+          "connection": "keep-alive",
+          "content-length": "42",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 06:17:56 GMT",
+          "etag": "W/\"2a-PKmP+taOQmvSwnKy0b2KCltjQyg\"",
+          "keep-alive": "timeout=5",
+          "x-powered-by": "Express"
+        },
+        "body": "{\"error\":\"A valid sessionId is required.\"}",
+        "time": 24,
+        "size": 42,
+        "actualRequest": {
+          "method": "POST",
+          "url": "http://127.0.0.1:3000/api/chat",
+          "headers": {
+            "Accept": "application/json",
+            "Content-Type": "application/json"
+          },
+          "body": "{ \"sessionId\": \"bad-id\", \"message\": \"Hi\" }\n",
+          "protocol": "HTTP/1.1",
+          "certificateNames": "System Trust Store"
+        },
+        "cookies": [],
+        "timingPhases": [
+          {
+            "name": "Environment",
+            "duration": 2
+          },
+          {
+            "name": "Auth",
+            "duration": 0
+          },
+          {
+            "name": "HTTP Request",
+            "duration": 24
+          },
+          {
+            "name": "Post-processing",
+            "duration": 0
+          }
+        ]
+      },
+      "error": null,
+      "loading": false,
+      "wsConnected": false,
+      "wsUrl": null,
+      "wsMessages": [],
+      "groupId": null,
+      "mcpDescription": "",
+      "mcpInputSchema": "",
+      "collectionId": null,
+      "folderId": null,
+      "folderPath": null,
+      "editorScope": "local",
+      "grpcConnected": false,
+      "grpcStreaming": false,
+      "responseTab": "body"
+    },
+    {
+      "id": "1797487051099f6rv",
+      "tabKind": "request",
+      "name": "New Request",
       "method": "GET",
-      "url": "",
+      "url": "http://127.0.0.1:3000/api/sessions",
       "params": [],
       "headers": [
         {
@@ -40,7 +142,52 @@
       "proxyId": null,
       "certificateConfig": null,
       "inheritCertificate": false,
-      "response": null,
+      "response": {
+        "status": 200,
+        "statusText": "OK",
+        "headers": {
+          "connection": "keep-alive",
+          "content-length": "1255",
+          "content-type": "application/json; charset=utf-8",
+          "date": "Thu, 17 Dec 2026 05:57:53 GMT",
+          "etag": "W/\"4e7-3M82/lvm4K4bwtwLTQ2Na6N0SYc\"",
+          "keep-alive": "timeout=5",
+          "x-powered-by": "Express"
+        },
+        "body": "{\"sessions\":[{\"_id\":\"6b23777a57f34b905061ad3e\",\"title\":\"Pithra Token Test\",\"activeProvider\":\"openrouter\",\"activeModel\":\"deepseek/deepseek-chat\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:38.141Z\",\"updatedAt\":\"2026-12-17T05:52:54.083Z\"},{\"_id\":\"6b23775a57f34b905061ad3d\",\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:47:06.884Z\",\"updatedAt\":\"2026-12-17T05:47:06.884Z\"},{\"_id\":\"6b23772857f34b905061ad3c\",\"title\":\"Auth Refactor\",\"activeProvider\":\"openrouter\",\"activeModel\":\"anthropic/claude-sonnet-4\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:46:16.725Z\",\"updatedAt\":\"2026-12-17T05:46:16.725Z\"},{\"_id\":\"6b2376d457f34b905061ad3b\",\"title\":\"New Pithra Session\",\"activeProvider\":\"gemini\",\"activeModel\":\"gemini-2.5-flash\",\"metrics\":{\"rawConversationTokens\":0,\"actualSentTokens\":0,\"cachedInputTokens\":0,\"estimatedUsdSaved\":0},\"createdAt\":\"2026-12-17T05:44:52.410Z\",\"updatedAt\":\"2026-12-17T05:44:52.410Z\"}]}",
+        "time": 15,
+        "size": 1255,
+        "actualRequest": {
+          "method": "GET",
+          "url": "http://127.0.0.1:3000/api/sessions",
+          "headers": {
+            "Accept": "application/json",
+            "Content-Type": "application/json"
+          },
+          "body": null,
+          "protocol": "HTTP/1.1",
+          "certificateNames": "System Trust Store"
+        },
+        "cookies": [],
+        "timingPhases": [
+          {
+            "name": "Environment",
+            "duration": 2
+          },
+          {
+            "name": "Auth",
+            "duration": 0
+          },
+          {
+            "name": "HTTP Request",
+            "duration": 15
+          },
+          {
+            "name": "Post-processing",
+            "duration": 0
+          }
+        ]
+      },
       "error": null,
       "loading": false,
       "wsConnected": false,

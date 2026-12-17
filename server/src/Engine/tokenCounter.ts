@@ -11,12 +11,12 @@ export interface ModelRates{
 }
 
 const MODEL_PRICING :Record<string,ModelRates>={
-    'gemini-2.5-flash': {
+    'gemini-3.5-flash-lite': {
     inputPerMillion: 0.15,
     cachedInputPerMillion: 0.0375,
     outputPerMillion: 0.60,
   },
-  'gemini-2.5-pro': {
+  'gemini-3.5-pro': {
     inputPerMillion: 1.25,
     cachedInputPerMillion: 0.3125,
     outputPerMillion: 10.00,
