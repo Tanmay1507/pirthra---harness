@@ -1,7 +1,19 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  color-scheme: light;
+  --accent: #059669; /* emerald-600 */
+  --scroll-thumb: #d4d4d8; /* zinc-300 */
+  --scroll-thumb-hover: #34d399; /* emerald-400 */
+}
+
+.dark {
   color-scheme: dark;
+  --accent: #10b981; /* emerald-500 */
+  --scroll-thumb: #27272a; /* zinc-800 */
+  --scroll-thumb-hover: #059669; /* emerald-600 */
 }
 
 html,
@@ -10,10 +22,22 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
-  background-color: #09090b; /* zinc-950 */
-  color: #f4f4f5; /* zinc-100 */
+  background-color: #fafafa; /* zinc-50 */
+  color: #18181b; /* zinc-900 */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html.dark,
+.dark body,
+.dark #root {
+  background-color: #09090b; /* zinc-950 */
+  color: #f4f4f5; /* zinc-100 */
+}
+
+::selection {
+  background-color: rgba(16, 185, 129, 0.22);
+  color: inherit;
 }
 
 /* Minimal scrollbar */
@@ -27,10 +51,10 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #27272a; /* zinc-800 */
+  background: var(--scroll-thumb);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #3f3f46; /* zinc-700 */
+  background: var(--scroll-thumb-hover);
 }

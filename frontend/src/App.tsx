@@ -1,115 +1,264 @@
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { ChatThread } from './components/ChatThread';
 import { Composer } from './components/Composer';
+import { useTheme } from './hooks/useTheme';
 import { streamMessage } from './api/sseClient';
+import {
+  createSession,
+  deleteSession,
+  getSession,
+  listSessions,
+  toSessionSummary,
+  updateSession,
+} from './api/sessionsApi';
 import type {
   ArtifactRef,
+  BackendTurn,
   ChatMessage,
   ProviderModel,
+  SessionMetrics,
   SessionSummary,
   TelemetryState,
 } from './types/pithra';
+import { splitProviderModel, toProviderModel } from './types/pithra';
+
+const DEFAULT_MODEL: ProviderModel = 'gemini:gemini-2.5-flash';
 
 const INITIAL_TELEMETRY: TelemetryState = {
   promptTokens: 0,
   completionTokens: 0,
+  cachedTokens: 0,
   tokensSaved: 0,
   cacheHit: false,
+  cumulativeSavedPct: 0,
 };
 
+function metricsToTelemetry(metrics?: SessionMetrics): TelemetryState {
+  if (!metrics) return INITIAL_TELEMETRY;
+  const raw = metrics.rawConversationTokens ?? 0;
+  const actual = metrics.actualSentTokens ?? 0;
+  const cached = metrics.cachedInputTokens ?? 0;
+  const tokensSaved = Math.max(0, raw - actual);
+  const cumulativeSavedPct =
+    raw > 0 ? Number(Math.min(100, (tokensSaved / raw) * 100).toFixed(1)) : 0;
+
+  return {
+    promptTokens: actual,
+    completionTokens: 0,
+    cachedTokens: cached,
+    tokensSaved,
+    cacheHit: cached > 0,
+    cumulativeSavedPct,
+  };
+}
+
+function turnsToMessages(turns: BackendTurn[]): ChatMessage[] {
+  return turns
+    .filter((t): t is BackendTurn & { role: 'user' | 'assistant' } =>
+      t.role === 'user' || t.role === 'assistant'
+    )
+    .map((t) => ({
+      id: t._id,
+      role: t.role,
+      content: t.content,
+      modelUsed: t.provider && t.model ? toProviderModel(t.provider, t.model) : t.model,
+      artifacts: t.artifactIds?.map((id) => ({
+        id,
+        label: `Artifact #${id.slice(-6)}`,
+      })),
+      createdAt: t.createdAt,
+    }));
+}
+
+function isAbortError(err: unknown): boolean {
+  return err instanceof DOMException && err.name === 'AbortError';
+}
+
 export default function App() {
-  const [sessions, setSessions] = useState<SessionSummary[]>([
-    {
-      id: 'default-session',
-      title: 'New Thread',
-      activeModel: 'gemini:gemini-3.5-flash-lite',
-      updatedAt: new Date().toISOString(),
-    },
-  ]);
-  const [activeSessionId, setActiveSessionId] = useState('default-session');
-  const [model, setModel] = useState<ProviderModel>('gemini:gemini-3.5-flash-lite');
+  const { theme, toggleTheme } = useTheme();
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [model, setModel] = useState<ProviderModel>(DEFAULT_MODEL);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [isStreaming, setIsStreaming] = useState(false);
   const [telemetry, setTelemetry] = useState<TelemetryState>(INITIAL_TELEMETRY);
+  const [apiError, setApiError] = useState<string | null>(null);
 
-  const abortRef = useRef<AbortController | null>(null);
+  const streamAbortRef = useRef<AbortController | null>(null);
+  const loadAbortRef = useRef<AbortController | null>(null);
+  const loadSeqRef = useRef(0);
 
-  const handleNewSession = () => {
-    abortRef.current?.abort();
-    const newId = crypto.randomUUID();
-    const newSession: SessionSummary = {
-      id: newId,
-      title: 'New Thread',
-      activeModel: model,
-      updatedAt: new Date().toISOString(),
+  const loadSessionById = async (id: string) => {
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
+    const seq = ++loadSeqRef.current;
+
+    try {
+      const { session, turns } = await getSession(id, controller.signal);
+      if (seq !== loadSeqRef.current) return;
+
+      const sessionModel = toProviderModel(session.activeProvider, session.activeModel);
+      setModel(sessionModel);
+      setMessages(turnsToMessages(turns));
+      setTelemetry(metricsToTelemetry(session.metrics));
+      setSessions((prev) =>
+        prev.map((s) => (s.id === session._id ? toSessionSummary(session) : s))
+      );
+      setApiError(null);
+    } catch (err) {
+      if (isAbortError(err) || seq !== loadSeqRef.current) return;
+      setApiError(err instanceof Error ? err.message : 'Failed to load session.');
+    }
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    (async () => {
+      try {
+        const list = await listSessions(controller.signal);
+        const summaries = list.map(toSessionSummary);
+        setSessions(summaries);
+        setApiError(null);
+
+        if (summaries.length > 0) {
+          const first = summaries[0];
+          setActiveSessionId(first.id);
+          setModel(first.activeModel);
+          await loadSessionById(first.id);
+        }
+      } catch (err) {
+        if (isAbortError(err)) return;
+        setApiError(err instanceof Error ? err.message : 'Unable to reach Pithra backend.');
+      }
+    })();
+
+    return () => {
+      controller.abort();
+      streamAbortRef.current?.abort();
+      loadAbortRef.current?.abort();
     };
-    setSessions((prev) => [newSession, ...prev]);
-    setActiveSessionId(newId);
-    setMessages([]);
-    setTelemetry(INITIAL_TELEMETRY);
+  }, []);
+
+  const handleNewSession = async () => {
+    streamAbortRef.current?.abort();
+    loadAbortRef.current?.abort();
+    loadSeqRef.current++;
     setIsStreaming(false);
+
+    try {
+      const { provider, model: modelId } = splitProviderModel(model);
+      const created = await createSession({ provider, model: modelId });
+      const summary = toSessionSummary(created);
+
+      setSessions((prev) => [summary, ...prev]);
+      setActiveSessionId(summary.id);
+      setMessages([]);
+      setTelemetry(INITIAL_TELEMETRY);
+      setApiError(null);
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Failed to create session.');
+    }
   };
 
   const handleSelectSession = (id: string) => {
     if (id === activeSessionId) return;
-    abortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    setIsStreaming(false);
     setActiveSessionId(id);
+    setMessages([]);
+    setTelemetry(INITIAL_TELEMETRY);
+
     const selected = sessions.find((s) => s.id === id);
     if (selected) {
       setModel(selected.activeModel);
     }
-    setMessages([]);
-    setTelemetry(INITIAL_TELEMETRY);
-    setIsStreaming(false);
+
+    void loadSessionById(id);
   };
 
-  const handleDeleteSession = (id: string) => {
-    setSessions((prev) => {
-      const remaining = prev.filter((s) => s.id !== id);
+  const handleDeleteSession = async (id: string) => {
+    if (id === activeSessionId) {
+      streamAbortRef.current?.abort();
+      loadAbortRef.current?.abort();
+      setIsStreaming(false);
+    }
+
+    try {
+      await deleteSession(id);
+      setApiError(null);
+
+      const remaining = sessions.filter((s) => s.id !== id);
+      setSessions(remaining);
+
       if (id === activeSessionId) {
         if (remaining.length > 0) {
-          setActiveSessionId(remaining[0].id);
+          const next = remaining[0];
+          setActiveSessionId(next.id);
+          setModel(next.activeModel);
+          setMessages([]);
+          setTelemetry(INITIAL_TELEMETRY);
+          await loadSessionById(next.id);
         } else {
-          const fallbackId = crypto.randomUUID();
-          setActiveSessionId(fallbackId);
-          return [
-            {
-              id: fallbackId,
-              title: 'New Thread',
-              activeModel: model,
-              updatedAt: new Date().toISOString(),
-            },
-          ];
+          setActiveSessionId(null);
+          setMessages([]);
+          setTelemetry(INITIAL_TELEMETRY);
         }
       }
-      return remaining;
-    });
-    if (id === activeSessionId) {
-      setMessages([]);
-      setTelemetry(INITIAL_TELEMETRY);
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Failed to delete session.');
     }
   };
 
   const handleModelChange = (nextModel: ProviderModel) => {
     setModel(nextModel);
+
+    if (!activeSessionId) return;
+
     setSessions((prev) =>
       prev.map((s) =>
         s.id === activeSessionId ? { ...s, activeModel: nextModel } : s
       )
     );
+
+    const { provider, model: modelId } = splitProviderModel(nextModel);
+    void updateSession(activeSessionId, {
+      activeProvider: provider,
+      activeModel: modelId,
+    }).catch((err) => {
+      setApiError(err instanceof Error ? err.message : 'Failed to update model.');
+    });
   };
 
   const handleOpenArtifact = (artifact: ArtifactRef) => {
-    // Wire up slide-over Artifact Drawer here
+    // Backend does not yet expose an artifact fetch endpoint
     console.log('Open artifact:', artifact);
   };
 
   const handleSend = async () => {
     const trimmed = input.trim();
     if (!trimmed || isStreaming) return;
+
+    setApiError(null);
+
+    let sessionId = activeSessionId;
+    if (!sessionId) {
+      try {
+        const { provider, model: modelId } = splitProviderModel(model);
+        const created = await createSession({ provider, model: modelId });
+        const summary = toSessionSummary(created);
+        sessionId = summary.id;
+        setSessions((prev) => [summary, ...prev]);
+        setActiveSessionId(sessionId);
+      } catch (err) {
+        setApiError(err instanceof Error ? err.message : 'Failed to create session.');
+        return;
+      }
+    }
 
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
@@ -124,17 +273,18 @@ export default function App() {
       role: 'assistant',
       content: '',
       modelUsed: model,
-      artifacts: [],
       createdAt: new Date().toISOString(),
     };
 
-    // Update default title from the first message
+    // Match backend auto-title behavior for the first user message
+    const targetSessionId = sessionId;
     setSessions((prev) =>
       prev.map((s) =>
-        s.id === activeSessionId && s.title === 'New Thread'
+        s.id === targetSessionId && s.title === 'New Pithra Session'
           ? {
               ...s,
-              title: trimmed.slice(0, 36) + (trimmed.length > 36 ? '...' : ''),
+              title: trimmed.slice(0, 50),
+              activeModel: model,
               updatedAt: new Date().toISOString(),
             }
           : s
@@ -146,11 +296,11 @@ export default function App() {
     setIsStreaming(true);
 
     const controller = new AbortController();
-    abortRef.current = controller;
+    streamAbortRef.current = controller;
 
     try {
       await streamMessage(
-        activeSessionId,
+        targetSessionId,
         trimmed,
         model,
         {
@@ -161,12 +311,10 @@ export default function App() {
               )
             );
           },
-          onArtifact: (artifact) => {
+          onStatus: (_step, detail) => {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === assistantId
-                  ? { ...m, artifacts: [...(m.artifacts ?? []), artifact] }
-                  : m
+                m.id === userMsg.id ? { ...m, statusNote: detail } : m
               )
             );
           },
@@ -175,7 +323,9 @@ export default function App() {
           onError: (err) => {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === assistantId ? { ...m, content: `Error: ${err}` } : m
+                m.id === assistantId
+                  ? { ...m, content: m.content ? `${m.content}\n\nError: ${err}` : `Error: ${err}` }
+                  : m
               )
             );
             setIsStreaming(false);
@@ -183,18 +333,33 @@ export default function App() {
         },
         controller.signal
       );
-    } catch {
-      setIsStreaming(false);
+    } catch (err) {
+      if (!isAbortError(err)) {
+        const message = err instanceof Error ? err.message : 'Unexpected stream error.';
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: m.content ? `${m.content}\n\nError: ${message}` : `Error: ${message}` }
+              : m
+          )
+        );
+      }
+    } finally {
+      if (streamAbortRef.current === controller) {
+        streamAbortRef.current = null;
+        setIsStreaming(false);
+      }
     }
   };
 
   const handleStop = () => {
-    abortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    streamAbortRef.current = null;
     setIsStreaming(false);
   };
 
   return (
-    <div className="flex h-screen bg-zinc-950 text-zinc-100 font-sans overflow-hidden">
+    <div className="flex h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 font-sans overflow-hidden transition-colors">
       <Sidebar
         sessions={sessions}
         activeSessionId={activeSessionId}
@@ -209,7 +374,22 @@ export default function App() {
           onModelChange={handleModelChange}
           telemetry={telemetry}
           disabled={isStreaming}
+          theme={theme}
+          onToggleTheme={toggleTheme}
         />
+
+        {apiError && (
+          <div className="px-5 py-2 bg-red-50 border-b border-red-200 text-xs text-red-700 dark:bg-red-950/60 dark:border-red-900/60 dark:text-red-200 flex items-center justify-between">
+            <span>{apiError}</span>
+            <button
+              onClick={() => setApiError(null)}
+              className="text-red-600 hover:text-red-900 dark:text-red-300 dark:hover:text-red-100 ml-4"
+              aria-label="Dismiss error"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
         <ChatThread
           messages={messages}

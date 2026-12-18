@@ -1,68 +1,158 @@
-import type { ArtifactRef, ProviderModel, TelemetryState } from '../types/pithra';
+import type {
+  NormalizedUsage,
+  ProviderModel,
+  TelemetryState,
+  WorkingMemory,
+} from '../types/pithra';
+import { splitProviderModel } from '../types/pithra';
 
 export interface StreamHandlers {
   onChunk: (text: string) => void;
+  onStatus?: (step: string, detail: string) => void;
   onTelemetry: (telemetry: TelemetryState) => void;
-  onArtifact?: (artifact: ArtifactRef) => void;
-  onDone: () => void;
+  onMemoryUpdated?: (workingMemory: WorkingMemory, checkpointIndex: number) => void;
+  onDone: (turnIndex?: number) => void;
   onError: (err: string) => void;
+}
+
+type BackendSSEPayload =
+  | { type: 'status'; step: string; detail: string }
+  | { type: 'token'; text: string }
+  | { type: 'usage'; usage: NormalizedUsage; cumulativeSavedPct: number }
+  | { type: 'memory_updated'; workingMemory: WorkingMemory; checkpointIndex: number }
+  | { type: 'done'; turnIndex: number }
+  | { type: 'error'; message: string };
+
+function dispatchSSEFrame(raw: string, handlers: StreamHandlers): boolean {
+  const lines = raw.split(/\r?\n/);
+  let eventType = '';
+  const dataLines: string[] = [];
+
+  for (const line of lines) {
+    if (line.startsWith('event:')) {
+      eventType = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trimStart());
+    }
+  }
+
+  if (dataLines.length === 0) return false;
+
+  let payload: BackendSSEPayload;
+  try {
+    payload = JSON.parse(dataLines.join('\n')) as BackendSSEPayload;
+  } catch {
+    return false;
+  }
+
+  const kind = eventType || payload.type;
+
+  switch (kind) {
+    case 'token':
+      if (payload.type === 'token') {
+        handlers.onChunk(payload.text ?? '');
+      }
+      return false;
+
+    case 'status':
+      if (payload.type === 'status') {
+        handlers.onStatus?.(payload.step, payload.detail);
+      }
+      return false;
+
+    case 'usage':
+      if (payload.type === 'usage' && payload.usage) {
+        const u = payload.usage;
+        const cachedTokens = u.cachedTokens ?? 0;
+        handlers.onTelemetry({
+          promptTokens: u.promptTokens ?? 0,
+          completionTokens: u.completionTokens ?? 0,
+          cachedTokens,
+          tokensSaved: u.savedTokens ?? 0,
+          cacheHit: cachedTokens > 0,
+          cumulativeSavedPct: payload.cumulativeSavedPct ?? 0,
+        });
+      }
+      return false;
+
+    case 'memory_updated':
+      if (payload.type === 'memory_updated') {
+        handlers.onMemoryUpdated?.(payload.workingMemory, payload.checkpointIndex);
+      }
+      return false;
+
+    case 'done':
+      handlers.onDone(payload.type === 'done' ? payload.turnIndex : undefined);
+      return true;
+
+    case 'error':
+      handlers.onError(
+        payload.type === 'error' ? payload.message || 'Stream error' : 'Stream error'
+      );
+      return true;
+
+    default:
+      return false;
+  }
 }
 
 export async function streamMessage(
   sessionId: string,
-  content: string,
-  model: ProviderModel,
+  message: string,
+  providerModel: ProviderModel,
   handlers: StreamHandlers,
   signal?: AbortSignal
 ): Promise<void> {
-  const res = await fetch(`/api/sessions/${sessionId}/turns`, {
+  const { provider, model } = splitProviderModel(providerModel);
+
+  const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ content, model }),
+    body: JSON.stringify({ sessionId, message, provider, model }),
     signal,
   });
 
   if (!res.ok || !res.body) {
-    handlers.onError(`Request failed (${res.status})`);
+    let errMsg = `Request failed (${res.status})`;
+    try {
+      const data = (await res.json()) as { error?: string; message?: string };
+      errMsg = data.error || data.message || errMsg;
+    } catch {
+      // Keep status fallback
+    }
+    handlers.onError(errMsg);
     return;
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let terminated = false;
 
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
 
     buffer += decoder.decode(value, { stream: true });
-    const events = buffer.split('\n\n');
-    buffer = events.pop() || '';
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() ?? '';
 
-    for (const raw of events) {
-      const eventMatch = raw.match(/^event:\s*(.+)$/m);
-      const dataMatch = raw.match(/^data:\s*(.+)$/m);
-      if (!dataMatch) continue;
-
-      const eventType = eventMatch?.[1]?.trim() || 'message';
-
-      try {
-        const payload = JSON.parse(dataMatch[1]);
-
-        if (eventType === 'chunk') {
-          handlers.onChunk(payload.text ?? '');
-        } else if (eventType === 'telemetry') {
-          handlers.onTelemetry(payload);
-        } else if (eventType === 'artifact' && handlers.onArtifact) {
-          handlers.onArtifact(payload);
-        } else if (eventType === 'done') {
-          handlers.onDone();
-        } else if (eventType === 'error') {
-          handlers.onError(payload.message || 'Stream error');
-        }
-      } catch {
-        // Ignore malformed SSE frames
+    for (const frame of frames) {
+      if (dispatchSSEFrame(frame, handlers)) {
+        terminated = true;
       }
     }
+  }
+
+  // Flush any trailing SSE frame not followed by a blank line
+  buffer += decoder.decode();
+  if (buffer.trim()) {
+    if (dispatchSSEFrame(buffer, handlers)) {
+      terminated = true;
+    }
+  }
+
+  if (!terminated) {
+    handlers.onDone();
   }
 }

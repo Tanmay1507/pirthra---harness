@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { FileCode2 } from 'lucide-react';
+import { FileCode2, Info } from 'lucide-react';
+import { PithraLogo } from './PithraLogo';
 import type { ArtifactRef, ChatMessage } from '../types/pithra';
 
 interface ChatThreadProps {
@@ -21,8 +22,12 @@ export function ChatThread({
 
   if (messages.length === 0) {
     return (
-      <div className="flex-1 overflow-y-auto px-6 py-6 flex items-center justify-center">
-        <p className="text-sm text-zinc-500">
+      <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col items-center justify-center gap-3">
+        <PithraLogo className="w-14 h-9" title="Pithra" />
+        <span className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-[#F3F5F4]">
+          Pithra
+        </span>
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 text-center">
           Start a thread. Switch models anytime without losing context.
         </p>
       </div>
@@ -32,48 +37,62 @@ export function ChatThread({
   return (
     <div className="flex-1 overflow-y-auto px-6 py-6">
       <div className="max-w-3xl mx-auto space-y-6">
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex flex-col ${
-              msg.role === 'user' ? 'items-end' : 'items-start'
-            }`}
-          >
+        {messages.map((msg, idx) => {
+          const isLast = idx === messages.length - 1;
+          return (
             <div
-              className={`max-w-[85%] text-sm leading-relaxed whitespace-pre-wrap ${
-                msg.role === 'user'
-                  ? 'bg-zinc-800/90 text-zinc-100 rounded-lg px-4 py-2.5'
-                  : 'text-zinc-200'
+              key={msg.id}
+              className={`flex flex-col ${
+                msg.role === 'user' ? 'items-end' : 'items-start'
               }`}
             >
-              {msg.content || (isStreaming ? '...' : '')}
-            </div>
-
-            {msg.artifacts && msg.artifacts.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-2">
-                {msg.artifacts.map((artifact) => (
-                  <button
-                    key={artifact.id}
-                    onClick={() => onOpenArtifact?.(artifact)}
-                    className="flex items-center gap-1.5 text-xs font-mono text-zinc-300 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 px-2.5 py-1 rounded transition-colors"
-                  >
-                    <FileCode2 className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>{artifact.label}</span>
-                    <span className="text-zinc-500">
-                      ({artifact.tokenCount.toLocaleString()} tok)
-                    </span>
-                  </button>
-                ))}
+              <div
+                className={`max-w-[85%] text-sm leading-relaxed whitespace-pre-wrap ${
+                  msg.role === 'user'
+                    ? 'bg-emerald-50 border border-emerald-200/70 text-zinc-900 dark:bg-emerald-950/45 dark:border-emerald-800/50 dark:text-zinc-100 rounded-lg px-4 py-2.5'
+                    : msg.content
+                      ? 'text-zinc-800 dark:text-zinc-200'
+                      : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+              >
+                {msg.content || (isStreaming && isLast ? '...' : '')}
               </div>
-            )}
 
-            {msg.modelUsed && msg.role === 'assistant' && (
-              <span className="text-[11px] font-mono text-zinc-500 mt-1.5">
-                {msg.modelUsed}
-              </span>
-            )}
-          </div>
-        ))}
+              {msg.statusNote && (
+                <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 bg-emerald-50/80 border border-emerald-200/70 dark:text-emerald-300 dark:bg-emerald-500/10 dark:border-emerald-500/20 px-2 py-0.5 rounded-md mt-1.5">
+                  <Info className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <span>{msg.statusNote}</span>
+                </div>
+              )}
+
+              {msg.artifacts && msg.artifacts.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {msg.artifacts.map((artifact) => (
+                    <button
+                      key={artifact.id}
+                      onClick={() => onOpenArtifact?.(artifact)}
+                      className="flex items-center gap-1.5 text-xs font-mono text-zinc-700 bg-zinc-100 hover:bg-emerald-50 hover:text-emerald-800 border border-zinc-200 hover:border-emerald-300 dark:text-zinc-300 dark:bg-zinc-900 dark:hover:bg-emerald-500/10 dark:hover:text-emerald-200 dark:border-zinc-800 dark:hover:border-emerald-500/40 px-2.5 py-1 rounded transition-colors"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>{artifact.label}</span>
+                      {artifact.tokenCount !== undefined && (
+                        <span className="text-zinc-500">
+                          ({artifact.tokenCount.toLocaleString()} tok)
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {msg.modelUsed && msg.role === 'assistant' && (
+                <span className="text-[11px] font-mono text-emerald-700/80 dark:text-emerald-400/80 mt-1.5">
+                  {msg.modelUsed}
+                </span>
+              )}
+            </div>
+          );
+        })}
         <div ref={bottomRef} />
       </div>
     </div>
