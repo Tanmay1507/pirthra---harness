@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import {
   CanonicalPromptPayload,
   CanonicalTurn,
+  WorkspaceContext,
 } from '../../shared/types';
 import { ISession } from '../DB/Session';
 import { Turn } from '../DB/turn';
@@ -21,6 +22,31 @@ You are an AI assistant running inside Pithra, a context-preserving multi-model 
 - When you see a pointer like [Artifact #<id> | File: "..." | ...], rely on its summary and surrounding context; do not ask the user to re-paste the full file unless deeper line-by-line inspection is strictly required.
 `.trim();
 
+const MAX_WORKSPACE_TREE_PATHS = 400;
+
+function formatWorkspaceRules(workspace?: WorkspaceContext): string {
+  if (!workspace || !workspace.fileTree?.length) return '';
+
+  const paths = workspace.fileTree.slice(0, MAX_WORKSPACE_TREE_PATHS);
+  const truncatedNote =
+    workspace.fileTree.length > MAX_WORKSPACE_TREE_PATHS
+      ? `\n... (${workspace.fileTree.length - MAX_WORKSPACE_TREE_PATHS} more files omitted)`
+      : '';
+
+  return [
+    '',
+    `LOCAL WORKSPACE CONNECTED: "${workspace.folderName}" (${workspace.fileTree.length} files)`,
+    'The user opened this folder locally in their browser. File contents stay on their machine unless you specifically request them.',
+    'If you need to inspect one or more files from the list below to answer accurately, output ONLY lines in this exact format and stop:',
+    '[[READ_FILE: relative/path/to/file]]',
+    'Once the user message provides the requested file contents, answer their question directly.',
+    'Workspace files:',
+    ...paths.map((p) => `- ${p}`),
+  ]
+    .join('\n')
+    .concat(truncatedNote);
+}
+
 /**
  * Stage 2 Pipeline Middleware:
  * Builds a cache-safe CanonicalPromptPayload by loading ONLY uncompacted turns
@@ -28,7 +54,8 @@ You are an AI assistant running inside Pithra, a context-preserving multi-model 
  */
 export async function assemblePrompt(
   session: ISession & { _id: Types.ObjectId },
-  customSystemRules?: string
+  customSystemRules?: string,
+  workspace?: WorkspaceContext
 ): Promise<AssembleResult> {
   const checkpointIndex = session.latestCheckpoint?.compactedUpToTurnIndex ?? 0;
 
@@ -52,7 +79,8 @@ export async function assemblePrompt(
   }));
 
   // 2. Assemble the CanonicalPromptPayload in strict Static -> Dynamic order
-  const systemRules = (customSystemRules || DEFAULT_SYSTEM_RULES).trim();
+  const baseRules = (customSystemRules || DEFAULT_SYSTEM_RULES).trim();
+  const systemRules = `${baseRules}${formatWorkspaceRules(workspace)}`.trim();
   const checkpointSummary = (session.latestCheckpoint?.summary || '').trim();
 
   const payload: CanonicalPromptPayload = {

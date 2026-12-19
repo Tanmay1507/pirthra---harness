@@ -3,6 +3,8 @@ import "dotenv/config";
 import { timeStamp } from "node:console";
 import chatRouter from "./Router/chat"
 import sessionsRouter from './Router/sessions'
+import authRouter from './Router/auth'
+import { requireAuth } from './middleware/auth'
 // import cookieParser from "cookie-parser";
 import connectDB from "../util/db.config"
 
@@ -11,9 +13,9 @@ const PORT : number = Number( process.env.PORT)|| 5000;
 
 connectDB();
 app.use(express.json());
-// app.use(cookieParser());
-app.use ("/api/chat/",chatRouter);
-app.use("/api/sessions",sessionsRouter);
+app.use("/api/auth", authRouter);
+app.use("/api/chat", requireAuth, chatRouter);
+app.use("/api/sessions", requireAuth, sessionsRouter);
 
 
 app.use((req, res) => {

@@ -68,9 +68,15 @@ export interface LLMPort {
   ): Promise<{ updatedMemory: WorkingMemory; newCheckpointSummary: string }>;
 }
 
+export interface WorkspaceContext {
+  folderName: string;
+  fileTree: string[];
+}
+
 export type HarnessSSEEvent =
   | { type: 'status'; step: string; detail: string }
   | { type: 'token'; text: string }
+  | { type: 'file_request'; paths: string[] }
   | { type: 'usage'; usage: NormalizedUsage; cumulativeSavedPct: number }
   | { type: 'memory_updated'; workingMemory: WorkingMemory; checkpointIndex: number }
   | { type: 'done'; turnIndex: number }

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { FileCode2, Info } from 'lucide-react';
+import { FileCode2, FolderOpen, Info } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
 import { PithraLogo } from './PithraLogo';
 import type { ArtifactRef, ChatMessage } from '../types/pithra';
@@ -8,12 +8,18 @@ interface ChatThreadProps {
   messages: ChatMessage[];
   isStreaming: boolean;
   onOpenArtifact?: (artifact: ArtifactRef) => void;
+  folderName?: string | null;
+  folderFileCount?: number;
+  onOpenFolder?: () => void;
 }
 
 export function ChatThread({
   messages,
   isStreaming,
   onOpenArtifact,
+  folderName,
+  folderFileCount = 0,
+  onOpenFolder,
 }: ChatThreadProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -28,9 +34,35 @@ export function ChatThread({
         <span className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-[#F3F5F4]">
           Pithra
         </span>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400 text-center">
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 text-center max-w-md">
           Start a thread. Switch models anytime without losing context.
         </p>
+        {onOpenFolder && (
+          <div className="mt-2 flex flex-col items-center gap-1.5">
+            {folderName ? (
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 text-xs font-medium">
+                <FolderOpen className="w-3.5 h-3.5" />
+                <span>
+                  Connected: <span className="font-semibold">{folderName}</span> ({folderFileCount} files)
+                </span>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onOpenFolder}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-zinc-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 text-xs font-medium text-zinc-700 shadow-xs dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-emerald-500/10 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span>Open Local Folder</span>
+                </button>
+                <span className="text-[11px] text-zinc-500 dark:text-zinc-500 text-center">
+                  Zero install. Files stay on your machine unless requested.
+                </span>
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   }

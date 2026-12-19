@@ -1,4 +1,4 @@
-import mongoose, { Schema } from 'mongoose';
+import mongoose, { Schema, Types } from 'mongoose';
 import {
   ProviderId,
   WorkingMemory,
@@ -7,6 +7,7 @@ import {
 } from '../../shared/types';
 
 export interface ISession {
+  userId: Types.ObjectId;
   title: string;
   activeProvider: ProviderId;
   activeModel: string;
@@ -27,6 +28,12 @@ const ActiveEntitySchema = new Schema(
 
 const SessionSchema = new Schema<ISession>(
   {
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
     title: {
       type: String,
       default: 'New Pithra Session',

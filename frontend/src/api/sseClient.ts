@@ -3,6 +3,7 @@ import type {
   ProviderModel,
   TelemetryState,
   WorkingMemory,
+  WorkspaceContext,
 } from '../types/pithra';
 import { splitProviderModel } from '../types/pithra';
 import { getApiKeyForProvider } from './authStorage';
@@ -12,6 +13,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 export interface StreamHandlers {
   onChunk: (text: string) => void;
   onStatus?: (step: string, detail: string) => void;
+  onFileRequest?: (paths: string[]) => void;
   onTelemetry: (telemetry: TelemetryState) => void;
   onMemoryUpdated?: (workingMemory: WorkingMemory, checkpointIndex: number) => void;
   onDone: (turnIndex?: number) => void;
@@ -21,6 +23,7 @@ export interface StreamHandlers {
 type BackendSSEPayload =
   | { type: 'status'; step: string; detail: string }
   | { type: 'token'; text: string }
+  | { type: 'file_request'; paths: string[] }
   | { type: 'usage'; usage: NormalizedUsage; cumulativeSavedPct: number }
   | { type: 'memory_updated'; workingMemory: WorkingMemory; checkpointIndex: number }
   | { type: 'done'; turnIndex: number }
@@ -60,6 +63,12 @@ function dispatchSSEFrame(raw: string, handlers: StreamHandlers): boolean {
     case 'status':
       if (payload.type === 'status') {
         handlers.onStatus?.(payload.step, payload.detail);
+      }
+      return false;
+
+    case 'file_request':
+      if (payload.type === 'file_request' && Array.isArray(payload.paths)) {
+        handlers.onFileRequest?.(payload.paths);
       }
       return false;
 
@@ -104,7 +113,8 @@ export async function streamMessage(
   message: string,
   providerModel: ProviderModel,
   handlers: StreamHandlers,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  workspace?: WorkspaceContext
 ): Promise<void> {
   const { provider, model } = splitProviderModel(providerModel);
   const apiKey = getApiKeyForProvider(provider);
@@ -116,8 +126,15 @@ export async function streamMessage(
 
   const res = await fetch(`${API_BASE}/api/chat`, {
     method: 'POST',
+    credentials: 'include',
     headers,
-    body: JSON.stringify({ sessionId, message, provider, model }),
+    body: JSON.stringify({
+      sessionId,
+      message,
+      provider,
+      model,
+      ...(workspace ? { workspace } : {}),
+    }),
     signal,
   });
 

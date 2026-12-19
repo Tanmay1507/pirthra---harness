@@ -6,12 +6,23 @@ import { Composer } from './components/Composer';
 import { ConnectKeysModal } from './components/ConnectKeysModal';
 import { AuthPage } from './components/AuthPage';
 import { useTheme } from './hooks/useTheme';
+import { useLocalFolder } from './hooks/useLocalFolder';
 import { streamMessage } from './api/sseClient';
 import {
   getStoredKeys,
   handleOpenRouterCallbackIfPresent,
   type StoredKeysState,
 } from './api/authStorage';
+import {
+  getCurrentUser,
+  loginWithEmail,
+  loginWithOpenRouterKey,
+  logout,
+  signupWithEmail,
+  startGitHubOAuth,
+  startGoogleOAuth,
+  type AuthUserProfile,
+} from './api/authApi';
 import {
   createSession,
   deleteSession,
@@ -89,6 +100,19 @@ function isAbortError(err: unknown): boolean {
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
+  const {
+    folderName,
+    filePaths,
+    isScanning: isScanningFolder,
+    error: folderError,
+    fallbackInputRef,
+    workspaceContext,
+    openFolder,
+    handleFallbackFiles,
+    readFile,
+    clearFolder,
+  } = useLocalFolder();
+  const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [model, setModel] = useState<ProviderModel>(DEFAULT_MODEL);
@@ -99,7 +123,9 @@ export default function App() {
   const [apiError, setApiError] = useState<string | null>(null);
   const [keysState, setKeysState] = useState<StoredKeysState>(() => getStoredKeys());
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
-  const [showAuthPage, setShowAuthPage] = useState(() => !getStoredKeys().openrouterKey);
+  const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -129,35 +155,78 @@ export default function App() {
     }
   };
 
+  const loadUserSessions = async (signal?: AbortSignal) => {
+    try {
+      const list = await listSessions(signal);
+      const summaries = list.map(toSessionSummary);
+      setSessions(summaries);
+      setApiError(null);
+
+      if (summaries.length > 0) {
+        const first = summaries[0];
+        setActiveSessionId(first.id);
+        setModel(first.activeModel);
+        await loadSessionById(first.id);
+      } else {
+        setActiveSessionId(null);
+        setMessages([]);
+        setTelemetry(INITIAL_TELEMETRY);
+      }
+    } catch (err) {
+      if (isAbortError(err)) return;
+      setApiError(err instanceof Error ? err.message : 'Unable to reach Pithra backend.');
+    }
+  };
+
   useEffect(() => {
     const controller = new AbortController();
 
     (async () => {
+      // Check for `?auth_error=...` from Google/GitHub OAuth redirects
+      const url = new URL(window.location.href);
+      const redirectError = url.searchParams.get('auth_error');
+      if (redirectError) {
+        setAuthError(redirectError);
+        url.searchParams.delete('auth_error');
+        window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+      }
+
+      // 1. Handle OpenRouter OAuth PKCE callback if returning from OpenRouter
       const oauthResult = await handleOpenRouterCallbackIfPresent();
       if (oauthResult.handled) {
         if (oauthResult.connected) {
-          setKeysState(getStoredKeys());
-          setShowAuthPage(false);
+          const updatedKeys = getStoredKeys();
+          setKeysState(updatedKeys);
+          if (updatedKeys.openrouterKey) {
+            try {
+              const user = await loginWithOpenRouterKey(updatedKeys.openrouterKey);
+              setCurrentUser(user);
+              setIsCheckingAuth(false);
+              await loadUserSessions(controller.signal);
+              return;
+            } catch (err) {
+              setAuthError(
+                err instanceof Error ? err.message : 'OpenRouter sign-in failed.'
+              );
+            }
+          }
         } else if (oauthResult.error) {
-          setApiError(oauthResult.error);
+          setAuthError(oauthResult.error);
         }
       }
 
+      // 2. Otherwise check existing HttpOnly session cookie
       try {
-        const list = await listSessions(controller.signal);
-        const summaries = list.map(toSessionSummary);
-        setSessions(summaries);
-        setApiError(null);
-
-        if (summaries.length > 0) {
-          const first = summaries[0];
-          setActiveSessionId(first.id);
-          setModel(first.activeModel);
-          await loadSessionById(first.id);
+        const user = await getCurrentUser(controller.signal);
+        setCurrentUser(user);
+        setIsCheckingAuth(false);
+        if (user) {
+          await loadUserSessions(controller.signal);
         }
       } catch (err) {
         if (isAbortError(err)) return;
-        setApiError(err instanceof Error ? err.message : 'Unable to reach Pithra backend.');
+        setIsCheckingAuth(false);
+        setAuthError(err instanceof Error ? err.message : 'Unable to verify session.');
       }
     })();
 
@@ -263,9 +332,21 @@ export default function App() {
     console.log('Open artifact:', artifact);
   };
 
+  const handleToggleAttachFile = (path: string) => {
+    setAttachedFiles((prev) =>
+      prev.includes(path) ? prev.filter((p) => p !== path) : [...prev, path]
+    );
+  };
+
+  const handleClearFolder = () => {
+    clearFolder();
+    setAttachedFiles([]);
+  };
+
   const handleSend = async () => {
     const trimmed = input.trim();
-    if (!trimmed || isStreaming) return;
+    const filesToAttach = [...attachedFiles];
+    if ((!trimmed && filesToAttach.length === 0) || isStreaming) return;
 
     setApiError(null);
 
@@ -284,10 +365,33 @@ export default function App() {
       }
     }
 
+    // Read any explicitly attached local files on the client before sending
+    let outgoingPrompt = trimmed;
+    let attachedNote: string | undefined;
+    if (filesToAttach.length > 0) {
+      const blocks: string[] = [];
+      for (const filePath of filesToAttach) {
+        const content = await readFile(filePath);
+        if (content !== null) {
+          blocks.push(`--- File: ${filePath} ---\n\`\`\`\n${content}\n\`\`\``);
+        }
+      }
+      if (blocks.length > 0) {
+        outgoingPrompt = trimmed
+          ? `${trimmed}\n\n${blocks.join('\n\n')}`
+          : blocks.join('\n\n');
+        attachedNote = `Attached ${blocks.length} local file${blocks.length > 1 ? 's' : ''}: ${filesToAttach.join(', ')}`;
+      }
+    }
+
+    const displayContent =
+      trimmed || `Attached: ${filesToAttach.join(', ')}`;
+
     const userMsg: ChatMessage = {
       id: crypto.randomUUID(),
       role: 'user',
-      content: trimmed,
+      content: displayContent,
+      statusNote: attachedNote,
       createdAt: new Date().toISOString(),
     };
 
@@ -307,7 +411,7 @@ export default function App() {
         s.id === targetSessionId && s.title === 'New Pithra Session'
           ? {
               ...s,
-              title: trimmed.slice(0, 50),
+              title: displayContent.slice(0, 50),
               activeModel: model,
               updatedAt: new Date().toISOString(),
             }
@@ -317,15 +421,18 @@ export default function App() {
 
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setInput('');
+    setAttachedFiles([]);
     setIsStreaming(true);
 
     const controller = new AbortController();
     streamAbortRef.current = controller;
 
-    try {
+    const runStreamRound = async (promptText: string, round: number): Promise<void> => {
+      let pendingFileRequest: string[] | null = null;
+
       await streamMessage(
         targetSessionId,
-        trimmed,
+        promptText,
         model,
         {
           onChunk: (text) => {
@@ -338,12 +445,24 @@ export default function App() {
           onStatus: (_step, detail) => {
             setMessages((prev) =>
               prev.map((m) =>
-                m.id === userMsg.id ? { ...m, statusNote: detail } : m
+                m.id === userMsg.id
+                  ? {
+                      ...m,
+                      statusNote: m.statusNote ? `${m.statusNote} • ${detail}` : detail,
+                    }
+                  : m
               )
             );
           },
+          onFileRequest: (paths) => {
+            pendingFileRequest = paths;
+          },
           onTelemetry: (t) => setTelemetry(t),
-          onDone: () => setIsStreaming(false),
+          onDone: () => {
+            if (!pendingFileRequest || round >= 3) {
+              setIsStreaming(false);
+            }
+          },
           onError: (err) => {
             setMessages((prev) =>
               prev.map((m) =>
@@ -355,8 +474,48 @@ export default function App() {
             setIsStreaming(false);
           },
         },
-        controller.signal
+        controller.signal,
+        workspaceContext
       );
+
+      if (pendingFileRequest && round < 3 && !controller.signal.aborted) {
+        const requestedPaths: string[] = pendingFileRequest;
+        const fileBlocks: string[] = [];
+        const readPaths: string[] = [];
+
+        for (const p of requestedPaths) {
+          const content = await readFile(p);
+          if (content !== null) {
+            fileBlocks.push(`--- File: ${p} ---\n\`\`\`\n${content}\n\`\`\``);
+            readPaths.push(p);
+          } else {
+            fileBlocks.push(`--- File: ${p} ---\n[File not found in local workspace]`);
+          }
+        }
+
+        // Clear the raw [[READ_FILE: ...]] directive before streaming the real answer
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  content: '',
+                  statusNote:
+                    readPaths.length > 0
+                      ? `Read ${readPaths.length} local file${readPaths.length > 1 ? 's' : ''}: ${readPaths.join(', ')}`
+                      : `Requested files not found: ${requestedPaths.join(', ')}`,
+                }
+              : m
+          )
+        );
+
+        const followUpPrompt = `Here are the requested files from "${folderName}":\n\n${fileBlocks.join('\n\n')}`;
+        await runStreamRound(followUpPrompt, round + 1);
+      }
+    };
+
+    try {
+      await runStreamRound(outgoingPrompt, 0);
     } catch (err) {
       if (!isAbortError(err)) {
         const message = err instanceof Error ? err.message : 'Unexpected stream error.';
@@ -382,12 +541,57 @@ export default function App() {
     setIsStreaming(false);
   };
 
-  if (showAuthPage) {
+  const handleEmailAuth = async (payload: {
+    mode: 'signin' | 'signup';
+    name?: string;
+    email: string;
+    password: string;
+  }) => {
+    const user =
+      payload.mode === 'signup'
+        ? await signupWithEmail({
+            name: payload.name,
+            email: payload.email,
+            password: payload.password,
+          })
+        : await loginWithEmail({
+            email: payload.email,
+            password: payload.password,
+          });
+    setCurrentUser(user);
+    setAuthError(null);
+    await loadUserSessions();
+  };
+
+  const handleLogout = async () => {
+    streamAbortRef.current?.abort();
+    loadAbortRef.current?.abort();
+    setIsStreaming(false);
+    await logout();
+    setCurrentUser(null);
+    setSessions([]);
+    setActiveSessionId(null);
+    setMessages([]);
+    setTelemetry(INITIAL_TELEMETRY);
+  };
+
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-500 flex items-center justify-center text-sm">
+        Loading Pithra...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
     return (
       <AuthPage
         theme={theme}
         onToggleTheme={toggleTheme}
-        onContinueAsGuest={() => setShowAuthPage(false)}
+        initialError={authError}
+        onEmailAuth={handleEmailAuth}
+        onGoogleAuth={startGoogleOAuth}
+        onGitHubAuth={startGitHubOAuth}
       />
     );
   }
@@ -412,12 +616,20 @@ export default function App() {
           onToggleTheme={toggleTheme}
           hasConnectedKey={Boolean(keysState.openrouterKey || keysState.geminiKey)}
           onOpenConnectModal={() => setIsConnectModalOpen(true)}
-          onOpenAuthPage={() => setShowAuthPage(true)}
+          user={currentUser}
+          onLogout={handleLogout}
+          folderName={folderName}
+          folderFileCount={filePaths.length}
+          isScanningFolder={isScanningFolder}
+          onOpenFolder={() => {
+            void openFolder();
+          }}
+          onClearFolder={handleClearFolder}
         />
 
-        {apiError && (
+        {(apiError || folderError) && (
           <div className="px-5 py-2 bg-red-50 border-b border-red-200 text-xs text-red-700 dark:bg-red-950/60 dark:border-red-900/60 dark:text-red-200 flex items-center justify-between">
-            <span>{apiError}</span>
+            <span>{apiError || folderError}</span>
             <button
               onClick={() => setApiError(null)}
               className="text-red-600 hover:text-red-900 dark:text-red-300 dark:hover:text-red-100 ml-4"
@@ -432,6 +644,11 @@ export default function App() {
           messages={messages}
           isStreaming={isStreaming}
           onOpenArtifact={handleOpenArtifact}
+          folderName={folderName}
+          folderFileCount={filePaths.length}
+          onOpenFolder={() => {
+            void openFolder();
+          }}
         />
 
         <Composer
@@ -440,6 +657,19 @@ export default function App() {
           onSend={handleSend}
           onStop={handleStop}
           isStreaming={isStreaming}
+          folderName={folderName}
+          folderFiles={filePaths}
+          attachedFiles={attachedFiles}
+          onToggleAttachFile={handleToggleAttachFile}
+        />
+
+        <input
+          ref={fallbackInputRef}
+          type="file"
+          className="hidden"
+          multiple
+          webkitdirectory=""
+          onChange={(e) => handleFallbackFiles(e.target.files)}
         />
       </main>
 

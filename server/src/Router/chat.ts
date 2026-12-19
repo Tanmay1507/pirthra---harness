@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
-import { HarnessSSEEvent, ProviderId } from '../../shared/types';
+import { HarnessSSEEvent, ProviderId, WorkspaceContext } from '../../shared/types';
 import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
 import { getAdapter } from '../domain/llmPort';
@@ -17,6 +17,20 @@ interface ChatRequestBody {
   message: string;
   provider?: ProviderId;
   model?: string;
+  workspace?: WorkspaceContext;
+}
+
+function extractRequestedFilePaths(text: string): string[] {
+  const matches = text.matchAll(/\[\[READ_FILE:\s*([^\]]+?)\s*\]\]/g);
+  const unique = new Set<string>();
+  for (const match of matches) {
+    const filePath = match[1]?.trim();
+    if (filePath) {
+      unique.add(filePath);
+    }
+    if (unique.size >= 5) break;
+  }
+  return Array.from(unique);
 }
 
 /**
@@ -35,7 +49,7 @@ function sendSSE(res: Response, event: HarnessSSEEvent): void {
  * real-time SSE token streaming, telemetry metering, and triggers Lane 2 compaction.
  */
 router.post('/', async (req: Request, res: Response): Promise<void> => {
-  const { sessionId, message, provider, model } = req.body as ChatRequestBody;
+  const { sessionId, message, provider, model, workspace } = req.body as ChatRequestBody;
 
   // Validate inputs before opening the SSE stream
   if (!sessionId || !Types.ObjectId.isValid(sessionId)) {
@@ -48,7 +62,8 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const session = await Session.findById(sessionId);
+  const userId = new Types.ObjectId(req.user!.id);
+  const session = await Session.findOne({ _id: sessionId, userId });
   if (!session) {
     res.status(404).json({ error: 'Session not found.' });
     return;
@@ -128,7 +143,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     });
 
     // 4. Stage 2 Pipeline: Assemble cache-safe CanonicalPromptPayload
-    const assembleResult = await assemblePrompt(session);
+    const assembleResult = await assemblePrompt(session, undefined, workspace);
 
     // 5. Hexagonal Boundary: Stream tokens via the validated provider adapter
     const { fullText, usage: adapterUsage } = await adapter.streamChat(
@@ -170,6 +185,16 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       usage: telemetry.usage,
       cumulativeSavedPct: telemetry.cumulativeSavedPct,
     });
+
+    if (workspace?.fileTree?.length) {
+      const requestedPaths = extractRequestedFilePaths(fullText);
+      if (requestedPaths.length > 0) {
+        sendSSE(res, {
+          type: 'file_request',
+          paths: requestedPaths,
+        });
+      }
+    }
 
     sendSSE(res, {
       type: 'done',

@@ -17,6 +17,7 @@ import { startOpenRouterOAuth } from '../api/authStorage';
 interface AuthPageProps {
   theme: Theme;
   onToggleTheme: () => void;
+  initialError?: string | null;
   onEmailAuth?: (payload: {
     mode: 'signin' | 'signup';
     name?: string;
@@ -25,7 +26,6 @@ interface AuthPageProps {
   }) => Promise<void> | void;
   onGoogleAuth?: () => void;
   onGitHubAuth?: () => void;
-  onContinueAsGuest?: () => void;
 }
 
 function GoogleIcon() {
@@ -62,10 +62,10 @@ function GitHubIcon() {
 export function AuthPage({
   theme,
   onToggleTheme,
+  initialError = null,
   onEmailAuth,
   onGoogleAuth,
   onGitHubAuth,
-  onContinueAsGuest,
 }: AuthPageProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');
@@ -73,7 +73,7 @@ export function AuthPage({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
   const [notice, setNotice] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -354,18 +354,6 @@ export function AuthPage({
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          {onContinueAsGuest && (
-            <div className="pt-1 text-center">
-              <button
-                type="button"
-                onClick={onContinueAsGuest}
-                className="text-xs text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 underline underline-offset-4 cursor-pointer"
-              >
-                Continue to workspace without signing in
-              </button>
-            </div>
-          )}
         </div>
       </main>
     </div>

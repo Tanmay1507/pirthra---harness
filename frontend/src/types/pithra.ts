@@ -121,3 +121,8 @@ export interface SessionSummary {
   updatedAt: string;
   metrics?: SessionMetrics;
 }
+
+export interface WorkspaceContext {
+  folderName: string;
+  fileTree: string[];
+}

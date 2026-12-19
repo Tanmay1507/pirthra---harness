@@ -12,9 +12,10 @@ const router = Router();
  * GET /api/sessions
  * Lists recent sessions for the sidebar navigation.
  */
-router.get('/', async (_req: Request, res: Response): Promise<void> => {
+router.get('/', async (req: Request, res: Response): Promise<void> => {
   try {
-    const sessions = await Session.find()
+    const userId = new Types.ObjectId(req.user!.id);
+    const sessions = await Session.find({ userId })
       .select('title activeProvider activeModel metrics updatedAt createdAt')
       .sort({ updatedAt: -1 })
       .limit(50)
@@ -45,7 +46,9 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       goal?: string;
     };
 
+    const userId = new Types.ObjectId(req.user!.id);
     const session = await Session.create({
+      userId,
       title: title?.trim() || 'New Pithra Session',
       activeProvider: provider,
       activeModel: model,
@@ -77,7 +80,8 @@ router.get('/:id', async (req: Request<{id: string}>, res: Response): Promise<vo
   }
 
   try {
-    const session = await Session.findById(id).lean();
+    const userId = new Types.ObjectId(req.user!.id);
+    const session = await Session.findOne({ _id: id, userId }).lean();
     if (!session) {
       res.status(404).json({ error: 'Session not found.' });
       return;
@@ -114,7 +118,8 @@ router.patch('/:id/memory', async (req: Request<{id: string}>, res: Response): P
       title?: string;
     };
 
-    const session = await Session.findById(id);
+    const userId = new Types.ObjectId(req.user!.id);
+    const session = await Session.findOne({ _id: id, userId });
     if (!session) {
       res.status(404).json({ error: 'Session not found.' });
       return;
@@ -156,12 +161,18 @@ router.post('/:id/compact', async (req: Request<{id: string}>, res: Response): P
   }
 
   try {
+    const userId = new Types.ObjectId(req.user!.id);
+    const session = await Session.findOne({ _id: id, userId }).select('activeProvider').lean();
+    if (!session) {
+      res.status(404).json({ error: 'Session not found.' });
+      return;
+    }
+
     const userApiKey = req.header('x-pithra-api-key')?.trim() || undefined;
-    const session = userApiKey ? await Session.findById(id).select('activeProvider').lean() : null;
     const result = await maybeRunCompaction(id, {
       force: true,
       apiKey: userApiKey,
-      provider: session?.activeProvider,
+      provider: session.activeProvider,
     });
 
     if (!result.compacted) {
@@ -199,7 +210,8 @@ router.delete('/:id', async (req: Request<{id: string}>, res: Response): Promise
 
   try {
     const objectId = new Types.ObjectId(id);
-    const deleted = await Session.findByIdAndDelete(objectId);
+    const userId = new Types.ObjectId(req.user!.id);
+    const deleted = await Session.findOneAndDelete({ _id: objectId, userId });
 
     if (!deleted) {
       res.status(404).json({ error: 'Session not found.' });
