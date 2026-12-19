@@ -24,7 +24,11 @@ import type {
 } from './types/pithra';
 import { splitProviderModel, toProviderModel } from './types/pithra';
 
-const DEFAULT_MODEL: ProviderModel = 'gemini:gemini-2.5-flash';
+const DEFAULT_PROVIDER =
+  import.meta.env.VITE_DEFAULT_PROVIDER === 'openrouter' ? 'openrouter' : 'gemini';
+const DEFAULT_MODEL_ID =
+  import.meta.env.VITE_DEFAULT_MODEL || 'gemini-3.5-flash-lite';
+const DEFAULT_MODEL: ProviderModel = toProviderModel(DEFAULT_PROVIDER, DEFAULT_MODEL_ID);
 
 const INITIAL_TELEMETRY: TelemetryState = {
   promptTokens: 0,

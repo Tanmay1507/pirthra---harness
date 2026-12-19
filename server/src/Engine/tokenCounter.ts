@@ -11,18 +11,29 @@ export interface ModelRates{
 }
 
 const MODEL_PRICING :Record<string,ModelRates>={
-    'gemini-3.5-flash-lite': {
-    inputPerMillion: 0.15,
-    cachedInputPerMillion: 0.0375,
-    outputPerMillion: 0.60,
+  // Current Google Gemini API models
+  'gemini-3.5-flash-lite': {
+    inputPerMillion: 0.30,
+    cachedInputPerMillion: 0.03,
+    outputPerMillion: 2.50,
   },
-  'gemini-3.5-pro': {
-    inputPerMillion: 1.25,
-    cachedInputPerMillion: 0.3125,
-    outputPerMillion: 10.00,
+  'gemini-3.8-flash': {
+    inputPerMillion: 0.75,
+    cachedInputPerMillion: 0.075,
+    outputPerMillion: 3.75,
   },
 
-  // Popular OpenRouter models
+  // OpenRouter models
+  'google/gemini-3.5-flash-lite': {
+    inputPerMillion: 0.30,
+    cachedInputPerMillion: 0.03,
+    outputPerMillion: 2.50,
+  },
+  'anthropic/claude-sonnet-4.5': {
+    inputPerMillion: 3.00,
+    cachedInputPerMillion: 0.30,
+    outputPerMillion: 15.00,
+  },
   'anthropic/claude-sonnet-4': {
     inputPerMillion: 3.00,
     cachedInputPerMillion: 0.30,
@@ -33,12 +44,16 @@ const MODEL_PRICING :Record<string,ModelRates>={
     cachedInputPerMillion: 1.25,
     outputPerMillion: 10.00,
   },
-  'deepseek/deepseek-chat': {
-    inputPerMillion: 0.27,
-    cachedInputPerMillion: 0.07,
-    outputPerMillion: 1.10,
+  'openai/gpt-4o-mini': {
+    inputPerMillion: 0.15,
+    cachedInputPerMillion: 0.075,
+    outputPerMillion: 0.60,
   },
-
+  'deepseek/deepseek-chat': {
+    inputPerMillion: 0.25,
+    cachedInputPerMillion: 0.13,
+    outputPerMillion: 0.95,
+  },
 };
 // Safe default if the user picks a new model on OpenRouter not listed above
 const DEFAULT_RATES: ModelRates={

@@ -36,7 +36,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     const {
       title,
       provider = 'gemini',
-      model = 'gemini-2.5-flash',
+      model = process.env.DEFAULT_MODEL || 'gemini-3.5-flash-lite',
       goal = '',
     } = req.body as {
       title?: string;

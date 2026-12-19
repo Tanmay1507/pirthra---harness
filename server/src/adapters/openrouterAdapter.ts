@@ -29,7 +29,7 @@ export class OpenRouterAdapter implements LLMPort {
     });
 
     // Fast, inexpensive default if OpenRouter is ever used for Lane 2 compaction
-    this.compactorModel = process.env.OPENROUTER_COMPACTOR_MODEL || 'google/gemini-2.5-flash';
+    this.compactorModel = process.env.OPENROUTER_COMPACTOR_MODEL || 'google/gemini-3.5-flash-lite';
   }
 
   /**

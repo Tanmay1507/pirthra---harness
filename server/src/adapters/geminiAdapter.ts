@@ -20,7 +20,7 @@ export class GeminiAdapter implements LLMPort {
     }
 
     this.ai = new GoogleGenAI({ apiKey });
-    this.compactorModel = process.env.COMPACTOR_MODEL || 'gemini-2.5-flash';
+    this.compactorModel = process.env.COMPACTOR_MODEL || 'gemini-3.5-flash-lite';
   }
 
   /**

@@ -3,12 +3,12 @@ import type { Theme } from '../hooks/useTheme';
 import type { ProviderModel, TelemetryState } from '../types/pithra';
 
 const MODELS: { id: ProviderModel; label: string }[] = [
-  { id: 'gemini:gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-  { id: 'gemini:gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash lite' },
-  { id: 'gemini:gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
-  { id: 'openrouter:anthropic/claude-sonnet-4', label: 'Claude Sonnet 4' },
-  { id: 'openrouter:anthropic/claude-3.5-sonnet', label: 'Claude 3.5 Sonnet' },
+  { id: 'gemini:gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+  { id: 'gemini:gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
+  { id: 'openrouter:anthropic/claude-sonnet-4.5', label: 'Claude Sonnet 4.5' },
+  { id: 'openrouter:openai/gpt-4o', label: 'GPT-4o' },
   { id: 'openrouter:openai/gpt-4o-mini', label: 'GPT-4o Mini' },
+  { id: 'openrouter:deepseek/deepseek-chat', label: 'DeepSeek Chat' },
 ];
 
 interface TopBarProps {

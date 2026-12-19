@@ -6,6 +6,8 @@ import type {
 } from '../types/pithra';
 import { splitProviderModel } from '../types/pithra';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
 export interface StreamHandlers {
   onChunk: (text: string) => void;
   onStatus?: (step: string, detail: string) => void;
@@ -105,7 +107,7 @@ export async function streamMessage(
 ): Promise<void> {
   const { provider, model } = splitProviderModel(providerModel);
 
-  const res = await fetch('/api/chat', {
+  const res = await fetch(`${API_BASE}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ sessionId, message, provider, model }),

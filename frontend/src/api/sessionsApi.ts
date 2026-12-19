@@ -8,6 +8,8 @@ import type {
 } from '../types/pithra';
 import { toProviderModel } from '../types/pithra';
 
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
 export function toSessionSummary(session: BackendSessionSummary): SessionSummary {
   return {
     id: session._id,
@@ -28,7 +30,7 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 }
 
 export async function listSessions(signal?: AbortSignal): Promise<BackendSessionSummary[]> {
-  const res = await fetch('/api/sessions', { signal });
+  const res = await fetch(`${API_BASE}/api/sessions`, { signal });
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, `Failed to load sessions (${res.status})`));
   }
@@ -44,7 +46,7 @@ export interface CreateSessionInput {
 }
 
 export async function createSession(input: CreateSessionInput = {}): Promise<BackendSession> {
-  const res = await fetch('/api/sessions', {
+  const res = await fetch(`${API_BASE}/api/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
@@ -60,7 +62,7 @@ export async function getSession(
   id: string,
   signal?: AbortSignal
 ): Promise<{ session: BackendSession; turns: BackendTurn[] }> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(id)}`, { signal });
+  const res = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(id)}`, { signal });
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, `Failed to load session (${res.status})`));
   }
@@ -78,7 +80,7 @@ export async function updateSession(
   id: string,
   patch: UpdateSessionInput
 ): Promise<BackendSession> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/memory`, {
+  const res = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(id)}/memory`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -91,7 +93,7 @@ export async function updateSession(
 }
 
 export async function deleteSession(id: string): Promise<void> {
-  const res = await fetch(`/api/sessions/${encodeURIComponent(id)}`, {
+  const res = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
   if (!res.ok) {

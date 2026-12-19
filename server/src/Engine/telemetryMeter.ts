@@ -85,7 +85,7 @@ export async function recordTurnTelemetry(
         'metrics.estimatedUsdSaved': usdSavedThisTurn,
       },
     },
-    { new: true }
+   { returnDocument: 'after' }
   ).lean();
 
   // 5. Calculate cumulative savings percentage across the entire session
