@@ -156,7 +156,13 @@ router.post('/:id/compact', async (req: Request<{id: string}>, res: Response): P
   }
 
   try {
-    const result = await maybeRunCompaction(id, { force: true });
+    const userApiKey = req.header('x-pithra-api-key')?.trim() || undefined;
+    const session = userApiKey ? await Session.findById(id).select('activeProvider').lean() : null;
+    const result = await maybeRunCompaction(id, {
+      force: true,
+      apiKey: userApiKey,
+      provider: session?.activeProvider,
+    });
 
     if (!result.compacted) {
       res.status(200).json({

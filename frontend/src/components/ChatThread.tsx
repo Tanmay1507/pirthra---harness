@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { FileCode2, Info } from 'lucide-react';
+import { MarkdownMessage } from './MarkdownMessage';
 import { PithraLogo } from './PithraLogo';
 import type { ArtifactRef, ChatMessage } from '../types/pithra';
 
@@ -47,15 +48,19 @@ export function ChatThread({
               }`}
             >
               <div
-                className={`max-w-[85%] text-sm leading-relaxed whitespace-pre-wrap ${
+                className={`max-w-[85%] text-sm leading-relaxed ${
                   msg.role === 'user'
-                    ? 'bg-emerald-50 border border-emerald-200/70 text-zinc-900 dark:bg-emerald-950/45 dark:border-emerald-800/50 dark:text-zinc-100 rounded-lg px-4 py-2.5'
+                    ? 'whitespace-pre-wrap bg-emerald-50 border border-emerald-200/70 text-zinc-900 dark:bg-emerald-950/45 dark:border-emerald-800/50 dark:text-zinc-100 rounded-lg px-4 py-2.5'
                     : msg.content
                       ? 'text-zinc-800 dark:text-zinc-200'
                       : 'text-emerald-600 dark:text-emerald-400'
                 }`}
               >
-                {msg.content || (isStreaming && isLast ? '...' : '')}
+                {msg.role === 'assistant' && msg.content ? (
+                  <MarkdownMessage content={msg.content} />
+                ) : (
+                  msg.content || (isStreaming && isLast ? '...' : '')
+                )}
               </div>
 
               {msg.statusNote && (

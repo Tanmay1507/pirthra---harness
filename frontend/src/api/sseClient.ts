@@ -5,6 +5,7 @@ import type {
   WorkingMemory,
 } from '../types/pithra';
 import { splitProviderModel } from '../types/pithra';
+import { getApiKeyForProvider } from './authStorage';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
 
@@ -106,10 +107,16 @@ export async function streamMessage(
   signal?: AbortSignal
 ): Promise<void> {
   const { provider, model } = splitProviderModel(providerModel);
+  const apiKey = getApiKeyForProvider(provider);
+
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (apiKey) {
+    headers['x-pithra-api-key'] = apiKey;
+  }
 
   const res = await fetch(`${API_BASE}/api/chat`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ sessionId, message, provider, model }),
     signal,
   });

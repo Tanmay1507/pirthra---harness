@@ -54,6 +54,19 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
+  const userApiKey = req.header('x-pithra-api-key')?.trim() || undefined;
+  const targetProvider: ProviderId = provider || session.activeProvider;
+
+  let adapter;
+  try {
+    adapter = getAdapter(targetProvider, userApiKey);
+  } catch (err) {
+    res.status(401).json({
+      error: err instanceof Error ? err.message : 'API key required for this provider.',
+    });
+    return;
+  }
+
   // Configure headers for unbuffered real-time SSE streaming through reverse proxies
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -117,9 +130,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     // 4. Stage 2 Pipeline: Assemble cache-safe CanonicalPromptPayload
     const assembleResult = await assemblePrompt(session);
 
-    // 5. Hexagonal Boundary: Select active provider adapter & stream tokens
-    const adapter = getAdapter(session.activeProvider);
-
+    // 5. Hexagonal Boundary: Stream tokens via the validated provider adapter
     const { fullText, usage: adapterUsage } = await adapter.streamChat(
       assembleResult.payload,
       (chunk) => {
@@ -168,7 +179,10 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     res.end();
 
     // 8. Lane 2 Async Worker: Trigger background compaction without blocking the user
-    void maybeRunCompaction(session._id);
+    void maybeRunCompaction(session._id, {
+      apiKey: userApiKey,
+      provider: session.activeProvider,
+    });
   } catch (err) {
     console.error('[Pithra /api/chat] Stream error:', err);
     sendSSE(res, {

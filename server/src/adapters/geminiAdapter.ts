@@ -13,10 +13,12 @@ export class GeminiAdapter implements LLMPort {
   private ai: GoogleGenAI;
   private compactorModel: string;
 
-  constructor() {
-    const apiKey = process.env.GEMINI_API_KEY;
+  constructor(apiKeyOverride?: string) {
+    const apiKey = apiKeyOverride?.trim() || process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      throw new Error('GEMINI_API_KEY is missing in environment variables.');
+      throw new Error(
+        'Gemini API key is missing. Connect a key in settings or set GEMINI_API_KEY.'
+      );
     }
 
     this.ai = new GoogleGenAI({ apiKey });

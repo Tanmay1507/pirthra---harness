@@ -7,6 +7,8 @@ import { countTurnsTokens } from './tokenCounter';
 
 export interface CompactionOptions {
   force?: boolean; // Set true when the user clicks "Compact Now" manually
+  apiKey?: string;
+  provider?: ProviderId;
 }
 
 export interface CompactionResult {
@@ -91,8 +93,11 @@ export async function maybeRunCompaction(
     const turnsToCompact = canonicalTail.slice(0, canonicalTail.length - keepCount);
     const newCheckpointIndex = turnsToCompact[turnsToCompact.length - 1].turnIndex;
 
-    // 4. Call fast compactor LLM via Hexagonal LLMPort
-    const compactorAdapter = getAdapter(COMPACTOR_PROVIDER);
+    // 4. Call fast compactor LLM via Hexagonal LLMPort.
+    // Prefer the user's active provider/key when provided so BYOK/OAuth users can compact without server env keys.
+    const compactorProvider: ProviderId =
+      options.apiKey && options.provider ? options.provider : COMPACTOR_PROVIDER;
+    const compactorAdapter = getAdapter(compactorProvider, options.apiKey);
     const { updatedMemory, newCheckpointSummary } = await compactorAdapter.compactHistory(
       session.workingMemory,
       session.latestCheckpoint?.summary ?? '',

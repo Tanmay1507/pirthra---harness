@@ -1,4 +1,4 @@
-import { Cpu, Moon, Sun, Zap } from 'lucide-react';
+import { Cpu, KeyRound, LogIn, Moon, Sun, Zap } from 'lucide-react';
 import type { Theme } from '../hooks/useTheme';
 import type { ProviderModel, TelemetryState } from '../types/pithra';
 
@@ -18,6 +18,9 @@ interface TopBarProps {
   disabled?: boolean;
   theme: Theme;
   onToggleTheme: () => void;
+  hasConnectedKey: boolean;
+  onOpenConnectModal: () => void;
+  onOpenAuthPage: () => void;
 }
 
 export function TopBar({
@@ -27,6 +30,9 @@ export function TopBar({
   disabled = false,
   theme,
   onToggleTheme,
+  hasConnectedKey,
+  onOpenConnectModal,
+  onOpenAuthPage,
 }: TopBarProps) {
   const options = MODELS.some((m) => m.id === model)
     ? MODELS
@@ -64,6 +70,28 @@ export function TopBar({
           Saved: {telemetry.tokensSaved.toLocaleString()}
           {telemetry.cumulativeSavedPct > 0 ? ` (${telemetry.cumulativeSavedPct}%)` : ''}
         </span>
+
+        <button
+          onClick={onOpenConnectModal}
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-sans font-medium transition-colors cursor-pointer ${
+            hasConnectedKey
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20'
+              : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20'
+          }`}
+          title="Connect OpenRouter or direct API key"
+        >
+          <KeyRound className="w-3.5 h-3.5" />
+          <span>{hasConnectedKey ? 'Connected' : 'Connect Key'}</span>
+        </button>
+
+        <button
+          onClick={onOpenAuthPage}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-zinc-200 text-xs font-sans font-medium text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+          title="Open Sign In page"
+        >
+          <LogIn className="w-3.5 h-3.5" />
+          <span>Sign In</span>
+        </button>
 
         <button
           onClick={onToggleTheme}

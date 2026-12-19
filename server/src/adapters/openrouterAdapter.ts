@@ -13,10 +13,12 @@ export class OpenRouterAdapter implements LLMPort {
   private client: OpenAI;
   private compactorModel: string;
 
-  constructor() {
-    const apiKey = process.env.OPENROUTER_API_KEY;
+  constructor(apiKeyOverride?: string) {
+    const apiKey = apiKeyOverride?.trim() || process.env.OPENROUTER_API_KEY;
     if (!apiKey) {
-      throw new Error('OPENROUTER_API_KEY is missing in environment variables.');
+      throw new Error(
+        'OpenRouter API key is missing. Connect OpenRouter in settings or set OPENROUTER_API_KEY.'
+      );
     }
 
     this.client = new OpenAI({

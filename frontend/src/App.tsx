@@ -3,8 +3,15 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { ChatThread } from './components/ChatThread';
 import { Composer } from './components/Composer';
+import { ConnectKeysModal } from './components/ConnectKeysModal';
+import { AuthPage } from './components/AuthPage';
 import { useTheme } from './hooks/useTheme';
 import { streamMessage } from './api/sseClient';
+import {
+  getStoredKeys,
+  handleOpenRouterCallbackIfPresent,
+  type StoredKeysState,
+} from './api/authStorage';
 import {
   createSession,
   deleteSession,
@@ -90,6 +97,9 @@ export default function App() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [telemetry, setTelemetry] = useState<TelemetryState>(INITIAL_TELEMETRY);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [keysState, setKeysState] = useState<StoredKeysState>(() => getStoredKeys());
+  const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
+  const [showAuthPage, setShowAuthPage] = useState(() => !getStoredKeys().openrouterKey);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -123,6 +133,16 @@ export default function App() {
     const controller = new AbortController();
 
     (async () => {
+      const oauthResult = await handleOpenRouterCallbackIfPresent();
+      if (oauthResult.handled) {
+        if (oauthResult.connected) {
+          setKeysState(getStoredKeys());
+          setShowAuthPage(false);
+        } else if (oauthResult.error) {
+          setApiError(oauthResult.error);
+        }
+      }
+
       try {
         const list = await listSessions(controller.signal);
         const summaries = list.map(toSessionSummary);
@@ -362,6 +382,16 @@ export default function App() {
     setIsStreaming(false);
   };
 
+  if (showAuthPage) {
+    return (
+      <AuthPage
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onContinueAsGuest={() => setShowAuthPage(false)}
+      />
+    );
+  }
+
   return (
     <div className="flex h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 font-sans overflow-hidden transition-colors">
       <Sidebar
@@ -380,6 +410,9 @@ export default function App() {
           disabled={isStreaming}
           theme={theme}
           onToggleTheme={toggleTheme}
+          hasConnectedKey={Boolean(keysState.openrouterKey || keysState.geminiKey)}
+          onOpenConnectModal={() => setIsConnectModalOpen(true)}
+          onOpenAuthPage={() => setShowAuthPage(true)}
         />
 
         {apiError && (
@@ -409,6 +442,12 @@ export default function App() {
           isStreaming={isStreaming}
         />
       </main>
+
+      <ConnectKeysModal
+        isOpen={isConnectModalOpen}
+        onClose={() => setIsConnectModalOpen(false)}
+        onKeysChanged={setKeysState}
+      />
     </div>
   );
 }
