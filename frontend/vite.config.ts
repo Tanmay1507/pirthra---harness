@@ -4,18 +4,23 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
-  const proxyTarget = env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:3000';
+  const proxyTarget = env.VITE_API_PROXY_TARGET?.trim();
+  const port = env.VITE_PORT ? Number(env.VITE_PORT) : undefined;
 
   return {
     plugins: [react(), tailwindcss()],
     server: {
-      port: 5173,
-      proxy: {
-        '/api': {
-          target: proxyTarget,
-          changeOrigin: true,
-        },
-      },
+      ...(port ? { port } : {}),
+      ...(proxyTarget
+        ? {
+            proxy: {
+              '/api': {
+                target: proxyTarget,
+                changeOrigin: true,
+              },
+            },
+          }
+        : {}),
     },
   };
 });

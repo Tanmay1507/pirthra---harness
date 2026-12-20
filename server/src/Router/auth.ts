@@ -9,6 +9,7 @@ import {
   parseCookieHeader,
   setAuthCookie,
 } from '../middleware/auth';
+import { requireEnv } from '../../util/env';
 
 const scryptAsync = promisify(scrypt);
 const router = Router();
@@ -16,19 +17,7 @@ const router = Router();
 const OAUTH_STATE_COOKIE = 'pithra_oauth_state';
 
 function getFrontendUrl(): string {
-  return (process.env.FRONTEND_URL || process.env.APP_URL || 'http://localhost:5173').replace(
-    /\/$/,
-    ''
-  );
-}
-
-function getBackendBaseUrl(req: Request): string {
-  if (process.env.BACKEND_URL) {
-    return process.env.BACKEND_URL.replace(/\/$/, '');
-  }
-  const proto = req.header('x-forwarded-proto') || req.protocol || 'http';
-  const host = req.header('x-forwarded-host') || req.get('host');
-  return `${proto}://${host}`;
+  return requireEnv('FRONTEND_URL').replace(/\/$/, '');
 }
 
 function toPublicUser(user: IUser) {
@@ -265,9 +254,7 @@ router.get('/google', (req: Request, res: Response): void => {
     path: '/',
   });
 
-  const redirectUri =
-    process.env.GOOGLE_CALLBACK_URL?.trim() ||
-    `${getBackendBaseUrl(req)}/api/auth/google/callback`;
+  const redirectUri = requireEnv('GOOGLE_CALLBACK_URL');
 
   const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
   authUrl.searchParams.set('client_id', clientId);
@@ -304,9 +291,7 @@ router.get('/google/callback', async (req: Request, res: Response): Promise<void
     return;
   }
 
-  const redirectUri =
-    process.env.GOOGLE_CALLBACK_URL?.trim() ||
-    `${getBackendBaseUrl(req)}/api/auth/google/callback`;
+  const redirectUri = requireEnv('GOOGLE_CALLBACK_URL');
 
   try {
     const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -419,9 +404,7 @@ router.get('/github', (req: Request, res: Response): void => {
     path: '/',
   });
 
-  const redirectUri =
-    process.env.GITHUB_CALLBACK_URL?.trim() ||
-    `${getBackendBaseUrl(req)}/api/auth/github/callback`;
+  const redirectUri = requireEnv('GITHUB_CALLBACK_URL');
 
   const authUrl = new URL('https://github.com/login/oauth/authorize');
   authUrl.searchParams.set('client_id', clientId);
@@ -456,9 +439,7 @@ router.get('/github/callback', async (req: Request, res: Response): Promise<void
     return;
   }
 
-  const redirectUri =
-    process.env.GITHUB_CALLBACK_URL?.trim() ||
-    `${getBackendBaseUrl(req)}/api/auth/github/callback`;
+  const redirectUri = requireEnv('GITHUB_CALLBACK_URL');
 
   try {
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {

@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
+import { requireEnv } from '../../util/env';
 
 export const AUTH_COOKIE_NAME = 'pithra_session';
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -23,12 +24,7 @@ interface TokenPayload extends AuthUser {
 }
 
 function getAuthSecret(): string {
-  const secret = process.env.AUTH_SECRET?.trim();
-  if (secret) return secret;
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('AUTH_SECRET environment variable must be set in production.');
-  }
-  return 'pithra-dev-auth-secret-change-in-production';
+  return requireEnv('AUTH_SECRET');
 }
 
 function base64UrlEncode(input: string | Buffer): string {

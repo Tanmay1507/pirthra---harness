@@ -8,7 +8,7 @@ import type {
 import { splitProviderModel } from '../types/pithra';
 import { getApiKeyForProvider } from './authStorage';
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
 export interface StreamHandlers {
   onChunk: (text: string) => void;

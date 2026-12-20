@@ -4,6 +4,7 @@ import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
 import { getAdapter } from '../domain/llmPort';
 import { countTurnsTokens } from './tokenCounter';
+import { requireEnv, requireNumberEnv } from '../../util/env';
 
 export interface CompactionOptions {
   force?: boolean; // Set true when the user clicks "Compact Now" manually
@@ -18,10 +19,9 @@ export interface CompactionResult {
   checkpointIndex?: number;
 }
 
-const TOKEN_THRESHOLD = Number(process.env.COMPACTION_TOKEN_THRESHOLD) || 4000;
+const TOKEN_THRESHOLD = requireNumberEnv('COMPACTION_TOKEN_THRESHOLD');
 const KEEP_RECENT_TURNS = 2; // Keep the latest user/assistant exchange verbatim
-const COMPACTOR_PROVIDER: ProviderId =
-  (process.env.COMPACTOR_PROVIDER as ProviderId) || 'gemini';
+const COMPACTOR_PROVIDER = requireEnv('COMPACTOR_PROVIDER') as ProviderId;
 
 // In-memory lock to prevent concurrent compaction runs on the same session
 const activeCompactions = new Set<string>();

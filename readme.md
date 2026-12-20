@@ -304,32 +304,20 @@ pithra/
 
 \* \*\*MongoDB\*\* (local instance or MongoDB Atlas connection string)
 
-\* \*\*API Keys:\*\* A \[Google AI Studio (Gemini)](https://aistudio.google.com/) API key and an \[OpenRouter](https://openrouter.ai/) API key
+\* \*\*API Keys (Strict BYOK):\*\* Users connect their own \[Google AI Studio (Gemini)](https://aistudio.google.com/) or \[OpenRouter](https://openrouter.ai/) API key directly in the app UI.
 
 
 
-\### 1. Clone \& Install Dependencies
+\### 1. Clone \& Install Dependencies (Monorepo)
 
 
 
 ```bash
-
-git clone \[https://github.com/](https://github.com/)<your-username>/pithra.git
-
+git clone https://github.com/<your-username>/pithra.git
 cd pithra
 
-
-
-\# Install backend dependencies
-
-cd server \&\& npm install
-
-
-
-\# Install frontend dependencies
-
-cd ../client \&\& npm install
-
+# Install all workspace dependencies (server + frontend)
+npm install
 ```
 
 
@@ -338,35 +326,27 @@ cd ../client \&\& npm install
 
 
 
-Create a `.env` file inside `server/`:
+Copy `server/.env.example` to `server/.env` and fill in your values:
 
 
 
-```env
-
-PORT=5000
-
-MONGODB\_URI=mongodb://127.0.0.1:27017/pithra
-
-
-
-\# LLM Provider Keys
-
-GEMINI\_API\_KEY=your\_gemini\_api\_key\_here
-
-OPENROUTER\_API\_KEY=your\_openrouter\_api\_key\_here
-
-
-
-\# Harness Tuning Thresholds
-
-COMPACTION\_TOKEN\_THRESHOLD=4000
-
-ARTIFACT\_OFFLOAD\_THRESHOLD=1500
-
-COMPACTOR\_MODEL=gemini-2.5-flash
-
+```bash
+cp server/.env.example server/.env
 ```
+
+
+
+Key variables in `server/.env`:
+
+\* `MONGO_URL`: Your MongoDB connection string.
+
+\* `AUTH_SECRET`: Long random secret for signing session cookies (required when `NODE_ENV=production`).
+
+\* `FRONTEND_URL`: Public URL of the app (e.g. `http://localhost:5173` in dev, `https://your-domain.com` in prod).
+
+\* `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_CALLBACK_URL`: Optional Google OAuth credentials.
+
+\* `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` / `GITHUB_CALLBACK_URL`: Optional GitHub OAuth credentials.
 
 
 
@@ -379,22 +359,32 @@ Start both the backend server and the Vite dev server (which proxies `/api` requ
 
 
 ```bash
+# Terminal 1 — Start Node.js Harness Engine
+npm run dev:server
 
-\# Terminal 1 — Start Node.js Harness Engine
-
-cd server
-
-npm run dev
-
-
-
-\# Terminal 2 — Start React Frontend + Reverse Proxy
-
-cd client
-
-npm run dev
-
+# Terminal 2 — Start React Frontend + Reverse Proxy
+npm run dev:frontend
 ```
+
+
+
+\### 4. Build \& Run in Production (Single Monorepo Deploy)
+
+
+
+The backend automatically serves `frontend/dist` when built, so you can deploy the entire monorepo as a single Node.js service:
+
+
+
+```bash
+# Build frontend and server
+npm run build
+
+# Start production server (serves API + built React app)
+NODE_ENV=production npm start
+```
+
+Make sure `FRONTEND_URL`, `GOOGLE_CALLBACK_URL`, and `GITHUB_CALLBACK_URL` are updated to your live HTTPS domain, and check `/api/health` for health monitoring.
 
 
 

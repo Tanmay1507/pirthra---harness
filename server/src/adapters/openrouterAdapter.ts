@@ -7,6 +7,7 @@ import {
   WorkingMemory,
   NormalizedUsage,
 } from '../../shared/types';
+import { requireEnv } from '../../util/env';
 
 export class OpenRouterAdapter implements LLMPort {
   public readonly providerId: ProviderId = 'openrouter';
@@ -25,13 +26,13 @@ export class OpenRouterAdapter implements LLMPort {
       apiKey,
       baseURL: 'https://openrouter.ai/api/v1',
       defaultHeaders: {
-        'HTTP-Referer': process.env.APP_URL || 'http://localhost:5173',
+        'HTTP-Referer': requireEnv('FRONTEND_URL'),
         'X-Title': 'Pithra AI Harness',
       },
     });
 
     // Fast, inexpensive default if OpenRouter is ever used for Lane 2 compaction
-    this.compactorModel = process.env.OPENROUTER_COMPACTOR_MODEL || 'google/gemini-3.5-flash-lite';
+    this.compactorModel = requireEnv('OPENROUTER_COMPACTOR_MODEL');
   }
 
   /**

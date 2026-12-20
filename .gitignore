@@ -3,6 +3,7 @@
 .env.local
 .env.*.local
 server/.env
+frontend/.env
 client/.env
 !.env.example
 
@@ -15,6 +16,7 @@ client/node_modules/
 dist/
 build/
 server/dist/
+frontend/dist/
 client/dist/
 *.tsbuildinfo
 

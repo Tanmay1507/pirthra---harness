@@ -7,6 +7,7 @@ import {
   WorkingMemory,
   NormalizedUsage,
 } from '../../shared/types';
+import { requireEnv } from '../../util/env';
 
 export class GeminiAdapter implements LLMPort {
   public readonly providerId: ProviderId = 'gemini';
@@ -22,7 +23,7 @@ export class GeminiAdapter implements LLMPort {
     }
 
     this.ai = new GoogleGenAI({ apiKey });
-    this.compactorModel = process.env.COMPACTOR_MODEL || 'gemini-3.5-flash-lite';
+    this.compactorModel = requireEnv('COMPACTOR_MODEL');
   }
 
   /**

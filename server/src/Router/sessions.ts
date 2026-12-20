@@ -5,6 +5,7 @@ import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
 import { Artifact } from '../DB/Artifact';
 import { maybeRunCompaction } from '../Engine/compactorWorker';
+import { requireEnv } from '../../util/env';
 
 const router = Router();
 
@@ -37,7 +38,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     const {
       title,
       provider = 'gemini',
-      model = process.env.DEFAULT_MODEL || 'gemini-3.5-flash-lite',
+      model = requireEnv('DEFAULT_MODEL'),
       goal = '',
     } = req.body as {
       title?: string;

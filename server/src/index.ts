@@ -1,29 +1,63 @@
-import express , {Request , Response} from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import express, { Request, Response } from "express";
 import "dotenv/config";
-import { timeStamp } from "node:console";
-import chatRouter from "./Router/chat"
-import sessionsRouter from './Router/sessions'
-import authRouter from './Router/auth'
-import { requireAuth } from './middleware/auth'
-// import cookieParser from "cookie-parser";
-import connectDB from "../util/db.config"
+import chatRouter from "./Router/chat";
+import sessionsRouter from "./Router/sessions";
+import authRouter from "./Router/auth";
+import { requireAuth } from "./middleware/auth";
+import connectDB from "../util/db.config";
+import { requireEnv, requireNumberEnv } from "../util/env";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
-const PORT : number = Number( process.env.PORT)|| 5000;
+const PORT: number = requireNumberEnv("PORT");
+const HOST: string = requireEnv("HOST");
+
+app.set("trust proxy", 1);
 
 connectDB();
 app.use(express.json());
+
+app.get(["/api/health", "/api/helth"], (_req: Request, res: Response) => {
+  res.json({
+    status: "ok",
+    service: "pithra harness engine",
+    timeStamp: new Date().toISOString(),
+  });
+});
+
 app.use("/api/auth", authRouter);
 app.use("/api/chat", requireAuth, chatRouter);
 app.use("/api/sessions", requireAuth, sessionsRouter);
 
-
-app.use((req, res) => {
+app.use("/api", (_req, res) => {
   res.status(404).json({ message: "❌ Route not found" });
 });
 
+const frontendDistCandidates = [
+  path.resolve(process.cwd(), "frontend/dist"),
+  path.resolve(process.cwd(), "../frontend/dist"),
+  path.resolve(__dirname, "../../frontend/dist"),
+  path.resolve(__dirname, "../../../frontend/dist"),
+];
+const frontendDistDir = frontendDistCandidates.find((dir) =>
+  fs.existsSync(path.join(dir, "index.html"))
+);
 
-app.use((err:any, req:any, res:any, next:any) => {
+if (frontendDistDir) {
+  app.use(express.static(frontendDistDir));
+  app.get("/{*path}", (_req: Request, res: Response) => {
+    res.sendFile(path.join(frontendDistDir, "index.html"));
+  });
+} else {
+  app.use((_req, res) => {
+    res.status(404).json({ message: "❌ Route not found" });
+  });
+}
+
+app.use((err: any, _req: any, res: any, _next: any) => {
   console.error("🔥 GLOBAL ERROR:", err.stack);
   res.status(err.status || 500).json({
     message: err.message || "Internal server error",
@@ -31,17 +65,6 @@ app.use((err:any, req:any, res:any, next:any) => {
   });
 });
 
-
-app.get ("/api/helth" , (req: Request,res:Response)=>{
-    res.json({
-        status :'ok',
-        service :'pithra harness engine',
-        timeStamp: new Date().toISOString(),
-
-    });
-    
-});
-
-app.listen(PORT ,'127.0.0.1',()=>{
-    console.log(`Pithra server running on http://127.0.0.1:${PORT}`);
+app.listen(PORT, HOST, () => {
+  console.log(`Pithra server running on http://${HOST}:${PORT}`);
 });

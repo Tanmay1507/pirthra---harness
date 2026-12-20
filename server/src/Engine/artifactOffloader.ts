@@ -1,6 +1,7 @@
 import { Types } from 'mongoose';
 import { Artifact } from '../DB/Artifact';
 import { countTokens } from './tokenCounter';
+import { requireNumberEnv } from '../../util/env';
 
 export interface OffloadResult {
   processedContent: string;     // Cleaned prompt text (with pointer replacing huge blocks)
@@ -10,7 +11,7 @@ export interface OffloadResult {
   wasOffloaded: boolean;
 }
 
-const DEFAULT_THRESHOLD = Number(process.env.ARTIFACT_OFFLOAD_THRESHOLD) || 1500;
+const DEFAULT_THRESHOLD = requireNumberEnv('ARTIFACT_OFFLOAD_THRESHOLD');
 
 /**
  * Stage 1 Pipeline Middleware:
