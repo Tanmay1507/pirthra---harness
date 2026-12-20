@@ -6,7 +6,7 @@
     "dev": "tsx watch src/index.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "start": "node dist/src/index.js"
+    "start": "tsx src/index.ts"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",
@@ -15,12 +15,12 @@
     "express": "^5.3.0",
     "js-tiktoken": "^1.0.21",
     "mongoose": "^9.13.4",
-    "openai": "^7.74.0"
+    "openai": "^7.74.0",
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.12",
-    "tsx": "^4.23.16",
     "typescript": "^7.0.2"
   }
 }
