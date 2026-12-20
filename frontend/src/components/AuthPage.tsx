@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   Eye,
   EyeOff,
@@ -26,6 +27,7 @@ interface AuthPageProps {
   }) => Promise<void> | void;
   onGoogleAuth?: () => void;
   onGitHubAuth?: () => void;
+  onBackToHome?: () => void;
 }
 
 function GoogleIcon() {
@@ -66,6 +68,7 @@ export function AuthPage({
   onEmailAuth,
   onGoogleAuth,
   onGitHubAuth,
+  onBackToHome,
 }: AuthPageProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState('');
@@ -127,11 +130,23 @@ export function AuthPage({
     <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex flex-col transition-colors">
       {/* Minimal Header */}
       <header className="h-14 px-6 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xs">
-        <div className="flex items-center gap-2.5">
-          <PithraLogo className="w-6 h-4 shrink-0" />
-          <span className="font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-            Pithra
-          </span>
+        <div className="flex items-center gap-3">
+          {onBackToHome && (
+            <button
+              type="button"
+              onClick={onBackToHome}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
+            </button>
+          )}
+          <div className="flex items-center gap-2.5">
+            <PithraLogo className="w-6 h-4 shrink-0" />
+            <span className="font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+              Pithra
+            </span>
+          </div>
         </div>
 
         <button
