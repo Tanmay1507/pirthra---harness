@@ -5,6 +5,7 @@ import { ChatThread } from './components/ChatThread';
 import { Composer } from './components/Composer';
 import { ConnectKeysModal } from './components/ConnectKeysModal';
 import { AuthPage } from './components/AuthPage';
+import { LandingPage } from './components/LandingPage';
 import { useTheme } from './hooks/useTheme';
 import { useLocalFolder } from './hooks/useLocalFolder';
 import { streamMessage } from './api/sseClient';
@@ -129,6 +130,7 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [showAuthPage, setShowAuthPage] = useState(false);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -599,6 +601,16 @@ export default function App() {
   }
 
   if (!currentUser) {
+    if (!showAuthPage && !authError) {
+      return (
+        <LandingPage
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onOpenHarness={() => setShowAuthPage(true)}
+        />
+      );
+    }
+
     return (
       <AuthPage
         theme={theme}
@@ -607,6 +619,10 @@ export default function App() {
         onEmailAuth={handleEmailAuth}
         onGoogleAuth={startGoogleOAuth}
         onGitHubAuth={startGitHubOAuth}
+        onBackToHome={() => {
+          setAuthError(null);
+          setShowAuthPage(false);
+        }}
       />
     );
   }
