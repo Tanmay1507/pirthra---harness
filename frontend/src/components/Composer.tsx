@@ -7,6 +7,7 @@ interface ComposerProps {
   onSend: () => void;
   onStop: () => void;
   isStreaming: boolean;
+  disabled?: boolean;
   folderName?: string | null;
   folderFiles?: string[];
   attachedFiles?: string[];
@@ -19,6 +20,7 @@ export function Composer({
   onSend,
   onStop,
   isStreaming,
+  disabled = false,
   folderName,
   folderFiles = [],
   attachedFiles = [],
@@ -80,7 +82,7 @@ export function Composer({
               <button
                 type="button"
                 onClick={() => setPickerOpen((prev) => !prev)}
-                disabled={isStreaming}
+                disabled={isStreaming || disabled}
                 className="p-2.5 rounded-lg border border-zinc-200 bg-zinc-100 hover:bg-emerald-50 hover:border-emerald-300 text-zinc-700 hover:text-emerald-800 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-emerald-500/10 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300 disabled:opacity-40 transition-colors cursor-pointer"
                 title={`Attach file from ${folderName}`}
                 aria-label="Attach local file"
@@ -136,19 +138,24 @@ export function Composer({
           <textarea
             rows={1}
             value={value}
+            disabled={disabled}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
-                onSend();
+                if (!disabled) {
+                  onSend();
+                }
               }
             }}
             placeholder={
-              folderName
-                ? `Ask about ${folderName}...`
-                : 'Message Pithra...'
+              disabled
+                ? 'Connect an API key to start chatting...'
+                : folderName
+                  ? `Ask about ${folderName}...`
+                  : 'Message Pithra...'
             }
-            className="flex-1 resize-none bg-zinc-100 text-zinc-900 placeholder:text-zinc-500 text-sm rounded-lg px-3.5 py-2.5 border border-zinc-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:bg-zinc-900 dark:text-zinc-100 dark:border-zinc-800 dark:focus:border-emerald-400 dark:focus:ring-emerald-400/20 max-h-40 transition-colors"
+            className="flex-1 resize-none bg-zinc-100 text-zinc-900 placeholder:text-zinc-500 text-sm rounded-lg px-3.5 py-2.5 border border-zinc-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 dark:bg-zinc-900 dark:text-zinc-100 dark:border-zinc-800 dark:focus:border-emerald-400 dark:focus:ring-emerald-400/20 max-h-40 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           />
 
           {isStreaming ? (
@@ -163,7 +170,7 @@ export function Composer({
           ) : (
             <button
               onClick={onSend}
-              disabled={!value.trim() && attachedFiles.length === 0}
+              disabled={disabled || (!value.trim() && attachedFiles.length === 0)}
               className="p-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm disabled:opacity-40 disabled:cursor-not-allowed dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 transition-colors"
               title="Send message"
               aria-label="Send message"

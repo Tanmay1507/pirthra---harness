@@ -14,10 +14,10 @@ export class OpenRouterAdapter implements LLMPort {
   private compactorModel: string;
 
   constructor(apiKeyOverride?: string) {
-    const apiKey = apiKeyOverride?.trim() || process.env.OPENROUTER_API_KEY;
+    const apiKey = apiKeyOverride?.trim();
     if (!apiKey) {
       throw new Error(
-        'OpenRouter API key is missing. Connect OpenRouter in settings or set OPENROUTER_API_KEY.'
+        'OpenRouter API key is missing. Connect your OpenRouter key in settings.'
       );
     }
 

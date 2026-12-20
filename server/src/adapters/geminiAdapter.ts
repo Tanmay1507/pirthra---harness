@@ -14,10 +14,10 @@ export class GeminiAdapter implements LLMPort {
   private compactorModel: string;
 
   constructor(apiKeyOverride?: string) {
-    const apiKey = apiKeyOverride?.trim() || process.env.GEMINI_API_KEY;
+    const apiKey = apiKeyOverride?.trim();
     if (!apiKey) {
       throw new Error(
-        'Gemini API key is missing. Connect a key in settings or set GEMINI_API_KEY.'
+        'Gemini API key is missing. Connect your Gemini key in settings.'
       );
     }
 

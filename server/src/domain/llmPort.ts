@@ -8,17 +8,20 @@ export type { LLMPort };
 const MAX_CACHED_ADAPTERS = 100;
 const adapterCache = new Map<string, LLMPort>();
 
-function cacheKeyFor(providerId: ProviderId, apiKey?: string): string {
-  const trimmed = apiKey?.trim();
-  if (!trimmed) {
-    return `${providerId}:__env__`;
-  }
-  const digest = createHash('sha256').update(trimmed).digest('hex');
+function cacheKeyFor(providerId: ProviderId, apiKey: string): string {
+  const digest = createHash('sha256').update(apiKey).digest('hex');
   return `${providerId}:${digest}`;
 }
 
 export function getAdapter(providerId: ProviderId, apiKey?: string): LLMPort {
-  const key = cacheKeyFor(providerId, apiKey);
+  const trimmedKey = apiKey?.trim();
+  if (!trimmedKey) {
+    throw new Error(
+      `API key required for provider "${providerId}". Please connect your API key in settings.`
+    );
+  }
+
+  const key = cacheKeyFor(providerId, trimmedKey);
   const cached = adapterCache.get(key);
   if (cached) {
     return cached;
@@ -27,10 +30,10 @@ export function getAdapter(providerId: ProviderId, apiKey?: string): LLMPort {
   let adapter: LLMPort;
   switch (providerId) {
     case 'gemini':
-      adapter = new GeminiAdapter(apiKey);
+      adapter = new GeminiAdapter(trimmedKey);
       break;
     case 'openrouter':
-      adapter = new OpenRouterAdapter(apiKey);
+      adapter = new OpenRouterAdapter(trimmedKey);
       break;
     default:
       throw new Error(`Unsupported LLM provider: "${providerId}"`);

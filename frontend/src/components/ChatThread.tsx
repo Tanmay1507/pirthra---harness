@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { FileCode2, FolderOpen, Info } from 'lucide-react';
+import { FileCode2, FolderOpen, Info, KeyRound } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
 import { PithraLogo } from './PithraLogo';
 import type { ArtifactRef, ChatMessage } from '../types/pithra';
@@ -11,6 +11,8 @@ interface ChatThreadProps {
   folderName?: string | null;
   folderFileCount?: number;
   onOpenFolder?: () => void;
+  hasConnectedKey?: boolean;
+  onOpenConnectModal?: () => void;
 }
 
 export function ChatThread({
@@ -20,6 +22,8 @@ export function ChatThread({
   folderName,
   folderFileCount = 0,
   onOpenFolder,
+  hasConnectedKey = true,
+  onOpenConnectModal,
 }: ChatThreadProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
@@ -35,8 +39,20 @@ export function ChatThread({
           Pithra
         </span>
         <p className="text-sm text-zinc-600 dark:text-zinc-400 text-center max-w-md">
-          Start a thread. Switch models anytime without losing context.
+          {hasConnectedKey
+            ? 'Start a thread. Switch models anytime without losing context.'
+            : 'Connect a Gemini or OpenRouter API key to start chatting.'}
         </p>
+        {!hasConnectedKey && onOpenConnectModal && (
+          <button
+            type="button"
+            onClick={onOpenConnectModal}
+            className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium shadow-sm dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 transition-colors cursor-pointer"
+          >
+            <KeyRound className="w-4 h-4" />
+            <span>Connect Model</span>
+          </button>
+        )}
         {onOpenFolder && (
           <div className="mt-2 flex flex-col items-center gap-1.5">
             {folderName ? (

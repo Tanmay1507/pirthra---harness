@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
-import { TopBar } from './components/TopBar';
+import { MODELS, TopBar } from './components/TopBar';
 import { ChatThread } from './components/ChatThread';
 import { Composer } from './components/Composer';
 import { ConnectKeysModal } from './components/ConnectKeysModal';
@@ -9,6 +9,7 @@ import { useTheme } from './hooks/useTheme';
 import { useLocalFolder } from './hooks/useLocalFolder';
 import { streamMessage } from './api/sseClient';
 import {
+  getApiKeyForProvider,
   getStoredKeys,
   handleOpenRouterCallbackIfPresent,
   type StoredKeysState,
@@ -348,6 +349,15 @@ export default function App() {
     const filesToAttach = [...attachedFiles];
     if ((!trimmed && filesToAttach.length === 0) || isStreaming) return;
 
+    const { provider } = splitProviderModel(model);
+    if (!getApiKeyForProvider(provider)) {
+      setApiError(
+        `Connect your ${provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} API key to start chatting.`
+      );
+      setIsConnectModalOpen(true);
+      return;
+    }
+
     setApiError(null);
 
     let sessionId = activeSessionId;
@@ -471,6 +481,9 @@ export default function App() {
                   : m
               )
             );
+            if (err.toLowerCase().includes('api key')) {
+              setIsConnectModalOpen(true);
+            }
             setIsStreaming(false);
           },
         },
@@ -615,6 +628,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           hasConnectedKey={Boolean(keysState.openrouterKey || keysState.geminiKey)}
+          connectedKeys={keysState}
           onOpenConnectModal={() => setIsConnectModalOpen(true)}
           user={currentUser}
           onLogout={handleLogout}
@@ -649,6 +663,8 @@ export default function App() {
           onOpenFolder={() => {
             void openFolder();
           }}
+          hasConnectedKey={Boolean(keysState.openrouterKey.trim() || keysState.geminiKey.trim())}
+          onOpenConnectModal={() => setIsConnectModalOpen(true)}
         />
 
         <Composer
@@ -657,6 +673,7 @@ export default function App() {
           onSend={handleSend}
           onStop={handleStop}
           isStreaming={isStreaming}
+          disabled={!keysState.openrouterKey.trim() && !keysState.geminiKey.trim()}
           folderName={folderName}
           folderFiles={filePaths}
           attachedFiles={attachedFiles}
@@ -676,7 +693,26 @@ export default function App() {
       <ConnectKeysModal
         isOpen={isConnectModalOpen}
         onClose={() => setIsConnectModalOpen(false)}
-        onKeysChanged={setKeysState}
+        onKeysChanged={(nextKeys) => {
+          setKeysState(nextKeys);
+          const hasGemini = Boolean(nextKeys.geminiKey.trim());
+          const hasOpenRouter = Boolean(nextKeys.openrouterKey.trim());
+          const currentProvider = splitProviderModel(model).provider;
+          const isCurrentConnected =
+            currentProvider === 'gemini' ? hasGemini : hasOpenRouter;
+
+          if (!isCurrentConnected) {
+            const firstAvailable = MODELS.find((m) =>
+              m.provider === 'gemini' ? hasGemini : hasOpenRouter
+            );
+            if (firstAvailable) {
+              setModel(firstAvailable.id);
+              setApiError(null);
+            }
+          } else {
+            setApiError(null);
+          }
+        }}
       />
     </div>
   );

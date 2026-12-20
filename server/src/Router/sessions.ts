@@ -169,6 +169,13 @@ router.post('/:id/compact', async (req: Request<{id: string}>, res: Response): P
     }
 
     const userApiKey = req.header('x-pithra-api-key')?.trim() || undefined;
+    if (!userApiKey) {
+      res.status(401).json({
+        error: 'API key required for compaction. Please connect your API key in settings.',
+      });
+      return;
+    }
+
     const result = await maybeRunCompaction(id, {
       force: true,
       apiKey: userApiKey,
