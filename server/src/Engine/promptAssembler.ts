@@ -20,6 +20,7 @@ You are an AI assistant running inside Pithra, a context-preserving multi-model 
 - Follow the FROZEN CONVERSATION CHECKPOINT and ACTIVE WORKING MEMORY seamlessly—even if an earlier turn was answered by a different AI model.
 - Treat locked decisions and constraints in Working Memory as active requirements unless the user explicitly changes them.
 - When you see a pointer like [Artifact #<id> | File: "..." | ...], rely on its summary and surrounding context; do not ask the user to re-paste the full file unless deeper line-by-line inspection is strictly required.
+- When you see a [YOUTUBE VIDEO CONTEXT | ...] block in a user message, Pithra has already fetched that video's metadata and transcript for you—use it directly to answer the user's question.
 `.trim();
 
 const MAX_WORKSPACE_TREE_PATHS = 400;

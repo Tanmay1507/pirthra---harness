@@ -9,6 +9,11 @@ import { assemblePrompt } from '../Engine/promptAssembler';
 import { recordTurnTelemetry } from '../Engine/telemetryMeter';
 import { maybeRunCompaction } from '../Engine/compactorWorker';
 import { countTokens } from '../Engine/tokenCounter';
+import {
+  extractYouTubeVideoIds,
+  fetchYouTubeVideoContext,
+  formatYouTubeContextBlock,
+} from '../Engine/youtubeFetcher';
 
 const router = Router();
 
@@ -129,16 +134,38 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       });
     }
 
+    // 2b. Enrich any YouTube URLs in the user's message with metadata + transcript
+    let turnContent = offloadResult.processedContent;
+    let turnTokens = offloadResult.finalTokens;
+    const youtubeVideoIds = extractYouTubeVideoIds(message);
+
+    if (youtubeVideoIds.length > 0) {
+      sendSSE(res, {
+        type: 'status',
+        step: 'fetching_youtube',
+        detail: `Fetching metadata & transcript for ${youtubeVideoIds.length} YouTube video${youtubeVideoIds.length > 1 ? 's' : ''}...`,
+      });
+
+      const videoContexts = await Promise.all(
+        youtubeVideoIds.map((id) => fetchYouTubeVideoContext(id))
+      );
+      const ytBlock = formatYouTubeContextBlock(videoContexts);
+      if (ytBlock) {
+        turnContent = `${turnContent}\n\n${ytBlock}`;
+        turnTokens = countTokens(turnContent);
+      }
+    }
+
     // 3. Persist the canonical user turn
     await Turn.create({
       sessionId: session._id,
       turnIndex: userTurnIndex,
       role: 'user',
-      content: offloadResult.processedContent,
+      content: turnContent,
       provider: session.activeProvider,
       model: session.activeModel,
       artifactIds: offloadResult.artifactIds,
-      tokenCount: offloadResult.finalTokens,
+      tokenCount: turnTokens,
       isCompacted: false,
     });
 
