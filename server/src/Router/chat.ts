@@ -14,6 +14,14 @@ import {
   fetchYouTubeVideoContext,
   formatYouTubeContextBlock,
 } from '../Engine/youtubeFetcher';
+import {
+  extractWebUrls,
+  fetchWebPageContext,
+  formatWebPageContextBlock,
+  formatWebSearchBlock,
+  searchWeb,
+  shouldAutoSearchWeb,
+} from '../Engine/webFetcher';
 
 const router = Router();
 
@@ -153,6 +161,53 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       if (ytBlock) {
         turnContent = `${turnContent}\n\n${ytBlock}`;
         turnTokens = countTokens(turnContent);
+      }
+    }
+
+    // 2c. Enrich any non-YouTube web URLs in the user's message
+    const webUrls = extractWebUrls(message);
+    if (webUrls.length > 0) {
+      sendSSE(res, {
+        type: 'status',
+        step: 'fetching_web',
+        detail: `Reading ${webUrls.length} web page${webUrls.length > 1 ? 's' : ''}...`,
+      });
+
+      const pageContexts = await Promise.all(
+        webUrls.map((url) => fetchWebPageContext(url))
+      );
+      const webBlock = formatWebPageContextBlock(pageContexts);
+      if (webBlock) {
+        turnContent = `${turnContent}\n\n${webBlock}`;
+        turnTokens = countTokens(turnContent);
+      }
+    }
+
+    // 2d. Auto-detect when live web search is needed (when no URLs were already pasted)
+    const hasPastedUrls = youtubeVideoIds.length > 0 || webUrls.length > 0;
+    if (!hasPastedUrls && shouldAutoSearchWeb(message)) {
+      const searchQuery = message.replace(/https?:\/\/\S+/gi, '').trim().slice(0, 300);
+      if (searchQuery) {
+        sendSSE(res, {
+          type: 'status',
+          step: 'searching_web',
+          detail: `Searching the web for "${searchQuery.slice(0, 60)}${searchQuery.length > 60 ? '...' : ''}"`,
+        });
+
+        try {
+          const results = await searchWeb(searchQuery);
+          const searchBlock = formatWebSearchBlock(searchQuery, results);
+          turnContent = `${turnContent}\n\n${searchBlock}`;
+          turnTokens = countTokens(turnContent);
+        } catch (err) {
+          const searchBlock = formatWebSearchBlock(
+            searchQuery,
+            [],
+            err instanceof Error ? err.message : 'Unexpected search error'
+          );
+          turnContent = `${turnContent}\n\n${searchBlock}`;
+          turnTokens = countTokens(turnContent);
+        }
       }
     }
 
