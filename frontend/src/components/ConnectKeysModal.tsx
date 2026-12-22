@@ -96,6 +96,38 @@ export function ConnectKeysModal({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as {
+        type?: string;
+        ok?: boolean;
+        message?: string;
+        serverName?: string;
+        toolCount?: number;
+      } | null;
+      if (!data || data.type !== 'pithra-mcp-oauth-complete') return;
+
+      setMcpLoading(false);
+      if (data.ok) {
+        setMcpName('');
+        setMcpUrl('');
+        setMcpToken('');
+        setMcpError(null);
+        setMcpSuccess(
+          data.message ||
+            `Connected "${data.serverName ?? 'MCP server'}" (${data.toolCount ?? 0} tools discovered).`
+        );
+        void loadMcpServers();
+      } else {
+        setMcpError(data.message || 'MCP OAuth authorization failed.');
+      }
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const hasOpenRouter = Boolean(keys.openrouterKey || accountKeys?.hasOpenRouterKey);
@@ -162,38 +194,6 @@ export function ConnectKeysModal({
       onKeysChanged(next);
     }
   };
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      const data = event.data as {
-        type?: string;
-        ok?: boolean;
-        message?: string;
-        serverName?: string;
-        toolCount?: number;
-      } | null;
-      if (!data || data.type !== 'pithra-mcp-oauth-complete') return;
-
-      setMcpLoading(false);
-      if (data.ok) {
-        setMcpName('');
-        setMcpUrl('');
-        setMcpToken('');
-        setMcpError(null);
-        setMcpSuccess(
-          data.message ||
-            `Connected "${data.serverName ?? 'MCP server'}" (${data.toolCount ?? 0} tools discovered).`
-        );
-        void loadMcpServers();
-      } else {
-        setMcpError(data.message || 'MCP OAuth authorization failed.');
-      }
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [isOpen]);
 
   const handleAddMcp = async (e: React.FormEvent) => {
     e.preventDefault();
