@@ -126,6 +126,8 @@ ${formattedTurns}
       messages: [{ role: 'user', content: compactionPrompt }],
       response_format: { type: 'json_object' },
       temperature: 0.1,
+      // Cap output tokens so OpenRouter does not reserve the model's full default (e.g. 65536) against credits
+      max_tokens: 2048,
     });
 
     const rawJson = response.choices[0]?.message?.content;

@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { FileCode2, FolderOpen, Info, KeyRound } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronUp, FileCode2, FolderOpen, Info, KeyRound } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
 import { PithraLogo } from './PithraLogo';
 import type { ArtifactRef, ChatMessage } from '../types/pithra';
@@ -13,6 +13,57 @@ interface ChatThreadProps {
   onOpenFolder?: () => void;
   hasConnectedKey?: boolean;
   onOpenConnectModal?: () => void;
+}
+
+const USER_PREVIEW_CHARS = 300;
+const USER_PREVIEW_LINES = 6;
+
+function getTruncatedUserPreview(content: string): { isLong: boolean; preview: string } {
+  const lines = content.split('\n');
+  const hasTooManyLines = lines.length > USER_PREVIEW_LINES;
+  const hasTooManyChars = content.length > USER_PREVIEW_CHARS;
+
+  if (!hasTooManyLines && !hasTooManyChars) {
+    return { isLong: false, preview: content };
+  }
+
+  let preview = hasTooManyLines ? lines.slice(0, USER_PREVIEW_LINES).join('\n') : content;
+  if (preview.length > USER_PREVIEW_CHARS) {
+    preview = preview.slice(0, USER_PREVIEW_CHARS).trimEnd();
+  }
+  return { isLong: true, preview: `${preview}...` };
+}
+
+function UserMessageContent({ content }: { content: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const { isLong, preview } = getTruncatedUserPreview(content);
+
+  if (!isLong) {
+    return <>{content}</>;
+  }
+
+  return (
+    <div>
+      <div>{expanded ? content : preview}</div>
+      <button
+        type="button"
+        onClick={() => setExpanded((prev) => !prev)}
+        className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-100 transition-colors cursor-pointer"
+      >
+        {expanded ? (
+          <>
+            <span>Show less</span>
+            <ChevronUp className="w-3.5 h-3.5" />
+          </>
+        ) : (
+          <>
+            <span>Read more</span>
+            <ChevronDown className="w-3.5 h-3.5" />
+          </>
+        )}
+      </button>
+    </div>
+  );
 }
 
 export function ChatThread({
@@ -33,7 +84,7 @@ export function ChatThread({
 
   if (messages.length === 0) {
     return (
-      <div className="flex-1 overflow-y-auto px-6 py-6 flex flex-col items-center justify-center gap-3">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-6 flex flex-col items-center justify-center gap-3">
         <PithraLogo className="w-14 h-9" title="Pithra" />
         <span className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-[#F3F5F4]">
           Pithra
@@ -84,28 +135,30 @@ export function ChatThread({
   }
 
   return (
-    <div className="flex-1 overflow-y-auto px-6 py-6">
-      <div className="max-w-3xl mx-auto space-y-6">
+    <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
+      <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
         {messages.map((msg, idx) => {
           const isLast = idx === messages.length - 1;
           return (
             <div
               key={msg.id}
-              className={`flex flex-col ${
+              className={`flex flex-col min-w-0 ${
                 msg.role === 'user' ? 'items-end' : 'items-start'
               }`}
             >
               <div
-                className={`max-w-[85%] text-sm leading-relaxed ${
+                className={`min-w-0 text-sm leading-relaxed ${
                   msg.role === 'user'
-                    ? 'whitespace-pre-wrap bg-emerald-50 border border-emerald-200/70 text-zinc-900 dark:bg-emerald-950/45 dark:border-emerald-800/50 dark:text-zinc-100 rounded-lg px-4 py-2.5'
+                    ? 'max-w-[92%] sm:max-w-[85%] whitespace-pre-wrap bg-emerald-50 border border-emerald-200/70 text-zinc-900 dark:bg-emerald-950/45 dark:border-emerald-800/50 dark:text-zinc-100 rounded-lg px-3.5 sm:px-4 py-2.5'
                     : msg.content
-                      ? 'text-zinc-800 dark:text-zinc-200'
-                      : 'text-emerald-600 dark:text-emerald-400'
+                      ? 'max-w-full sm:max-w-[85%] text-zinc-800 dark:text-zinc-200'
+                      : 'max-w-full sm:max-w-[85%] text-emerald-600 dark:text-emerald-400'
                 }`}
               >
                 {msg.role === 'assistant' && msg.content ? (
                   <MarkdownMessage content={msg.content} />
+                ) : msg.role === 'user' ? (
+                  <UserMessageContent content={msg.content} />
                 ) : (
                   msg.content || (isStreaming && isLast ? '...' : '')
                 )}

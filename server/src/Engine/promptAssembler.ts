@@ -6,6 +6,7 @@ import {
 } from '../../shared/types';
 import { ISession } from '../DB/Session';
 import { Turn } from '../DB/turn';
+import { listMcpTools, McpToolDefinition } from './mcpClient';
 import { countTokens, countTurnsTokens } from './tokenCounter';
 
 export interface AssembleResult {
@@ -22,7 +23,33 @@ You are an AI assistant running inside Pithra, a context-preserving multi-model 
 - When you see a pointer like [Artifact #<id> | File: "..." | ...], rely on its summary and surrounding context; do not ask the user to re-paste the full file unless deeper line-by-line inspection is strictly required.
 - When you see a [YOUTUBE VIDEO CONTEXT | ...] block in a user message, Pithra has already fetched that video's metadata and transcript for you—use it directly to answer the user's question.
 - When you see a [WEB PAGE CONTEXT | ...] or [WEB SEARCH RESULTS | ...] block in a user message, Pithra has already fetched that live internet content for you—use it directly to answer accurately and cite source URLs where helpful.
+
+SANDBOXED CODE EXECUTION & AUTOMATED CHECKS:
+- You can execute JavaScript, TypeScript, or Python in an isolated temporary sandbox (no access to server secrets) when you need to verify logic or compute exact results:
+  [[RUN_CODE: javascript|typescript|python]]
+  // code here
+  [[/RUN_CODE]]
+- You can run automated syntax, TypeScript typecheck, and unit test checks on generated files before finalizing your answer:
+  [[RUN_CHECKS: all]]
+  [[FILE: example.ts]]
+  // file contents
+  [[/FILE]]
+- When you emit a tool directive, stop and wait for Pithra to return the [SANDBOX EXECUTION RESULT] or [AUTOMATED CHECKS RESULT], then fix any errors or present the verified answer.
 `.trim();
+
+function formatMcpRules(mcpTools: McpToolDefinition[]): string {
+  if (!mcpTools.length) return '';
+
+  const lines = [
+    '',
+    'CONNECTED MCP TOOLS:',
+    'You can invoke external MCP tools using: [[MCP_CALL: server.tool | {"arg": "value"}]]',
+  ];
+  for (const t of mcpTools.slice(0, 30)) {
+    lines.push(`- ${t.server}.${t.name}${t.description ? `: ${t.description}` : ''}`);
+  }
+  return lines.join('\n');
+}
 
 const MAX_WORKSPACE_TREE_PATHS = 400;
 
@@ -81,8 +108,9 @@ export async function assemblePrompt(
   }));
 
   // 2. Assemble the CanonicalPromptPayload in strict Static -> Dynamic order
+  const mcpTools = await listMcpTools(session.userId);
   const baseRules = (customSystemRules || DEFAULT_SYSTEM_RULES).trim();
-  const systemRules = `${baseRules}${formatWorkspaceRules(workspace)}`.trim();
+  const systemRules = `${baseRules}${formatWorkspaceRules(workspace)}${formatMcpRules(mcpTools)}`.trim();
   const checkpointSummary = (session.latestCheckpoint?.summary || '').trim();
 
   const payload: CanonicalPromptPayload = {

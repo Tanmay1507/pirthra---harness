@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
-import { MODELS, TopBar } from './components/TopBar';
+import { TopBar } from './components/TopBar';
 import { ChatThread } from './components/ChatThread';
 import { Composer } from './components/Composer';
 import { ConnectKeysModal } from './components/ConnectKeysModal';
@@ -15,6 +15,13 @@ import {
   handleOpenRouterCallbackIfPresent,
   type StoredKeysState,
 } from './api/authStorage';
+import {
+  fetchAccountKeysStatus,
+  fetchAvailableModels,
+  saveAccountKeys,
+  type AccountKeysStatus,
+  type DiscoveredModelOption,
+} from './api/keysApi';
 import {
   getCurrentUser,
   loginWithEmail,
@@ -110,9 +117,13 @@ export default function App() {
     isScanning: isScanningFolder,
     error: folderError,
     fallbackInputRef,
+    singleFileInputRef,
     workspaceContext,
     openFolder,
     handleFallbackFiles,
+    openSingleFile,
+    handleSingleFiles,
+    importFromGitHubUrl,
     readFile,
     clearFolder,
   } = useLocalFolder();
@@ -126,11 +137,16 @@ export default function App() {
   const [telemetry, setTelemetry] = useState<TelemetryState>(INITIAL_TELEMETRY);
   const [apiError, setApiError] = useState<string | null>(null);
   const [keysState, setKeysState] = useState<StoredKeysState>(() => getStoredKeys());
+  const [accountKeys, setAccountKeys] = useState<AccountKeysStatus | null>(null);
+  const [dynamicModels, setDynamicModels] = useState<DiscoveredModelOption[]>([]);
   const [isConnectModalOpen, setIsConnectModalOpen] = useState(false);
+  const [connectModalTab, setConnectModalTab] = useState<'keys' | 'mcp'>('keys');
   const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
   const [showAuthPage, setShowAuthPage] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -207,6 +223,12 @@ export default function App() {
               const user = await loginWithOpenRouterKey(updatedKeys.openrouterKey);
               setCurrentUser(user);
               setIsCheckingAuth(false);
+              void saveAccountKeys({ openrouterKey: updatedKeys.openrouterKey })
+                .then(setAccountKeys)
+                .catch(() => undefined);
+              void fetchAvailableModels(updatedKeys)
+                .then(setDynamicModels)
+                .catch(() => undefined);
               await loadUserSessions(controller.signal);
               return;
             } catch (err) {
@@ -226,6 +248,12 @@ export default function App() {
         setCurrentUser(user);
         setIsCheckingAuth(false);
         if (user) {
+          void fetchAccountKeysStatus()
+            .then(setAccountKeys)
+            .catch(() => undefined);
+          void fetchAvailableModels(getStoredKeys())
+            .then(setDynamicModels)
+            .catch(() => undefined);
           await loadUserSessions(controller.signal);
         }
       } catch (err) {
@@ -628,35 +656,42 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 font-sans overflow-hidden transition-colors">
+    <div className="flex h-dvh bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 font-sans overflow-hidden transition-colors">
       <Sidebar
         sessions={sessions}
         activeSessionId={activeSessionId}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
         onDeleteSession={handleDeleteSession}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+        user={currentUser}
+        onLogout={handleLogout}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        hasConnectedKey={Boolean(
+          keysState.openrouterKey ||
+            keysState.geminiKey ||
+            accountKeys?.hasOpenRouterKey ||
+            accountKeys?.hasGeminiKey
+        )}
+        onOpenConnectModal={() => {
+          setConnectModalTab('keys');
+          setIsConnectModalOpen(true);
+        }}
+        onOpenMcpModal={() => {
+          setConnectModalTab('mcp');
+          setIsConnectModalOpen(true);
+        }}
       />
 
       <main className="flex-1 flex flex-col min-w-0">
         <TopBar
-          model={model}
-          onModelChange={handleModelChange}
           telemetry={telemetry}
-          disabled={isStreaming}
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          hasConnectedKey={Boolean(keysState.openrouterKey || keysState.geminiKey)}
-          connectedKeys={keysState}
-          onOpenConnectModal={() => setIsConnectModalOpen(true)}
-          user={currentUser}
-          onLogout={handleLogout}
-          folderName={folderName}
-          folderFileCount={filePaths.length}
-          isScanningFolder={isScanningFolder}
-          onOpenFolder={() => {
-            void openFolder();
-          }}
-          onClearFolder={handleClearFolder}
+          sessions={sessions}
+          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
         />
 
         {(apiError || folderError) && (
@@ -681,8 +716,16 @@ export default function App() {
           onOpenFolder={() => {
             void openFolder();
           }}
-          hasConnectedKey={Boolean(keysState.openrouterKey.trim() || keysState.geminiKey.trim())}
-          onOpenConnectModal={() => setIsConnectModalOpen(true)}
+          hasConnectedKey={Boolean(
+            keysState.openrouterKey.trim() ||
+              keysState.geminiKey.trim() ||
+              accountKeys?.hasOpenRouterKey ||
+              accountKeys?.hasGeminiKey
+          )}
+          onOpenConnectModal={() => {
+            setConnectModalTab('keys');
+            setIsConnectModalOpen(true);
+          }}
         />
 
         <Composer
@@ -691,7 +734,38 @@ export default function App() {
           onSend={handleSend}
           onStop={handleStop}
           isStreaming={isStreaming}
-          disabled={!keysState.openrouterKey.trim() && !keysState.geminiKey.trim()}
+          disabled={
+            !keysState.openrouterKey.trim() &&
+            !keysState.geminiKey.trim() &&
+            !accountKeys?.hasOpenRouterKey &&
+            !accountKeys?.hasGeminiKey
+          }
+          model={model}
+          onModelChange={handleModelChange}
+          connectedKeys={keysState}
+          accountKeys={accountKeys}
+          dynamicModels={dynamicModels}
+          onOpenConnectModal={() => {
+            setConnectModalTab('keys');
+            setIsConnectModalOpen(true);
+          }}
+          onOpenSingleFile={openSingleFile}
+          onOpenFolder={() => {
+            void openFolder();
+          }}
+          onImportGitHubUrl={async (url) => {
+            const res = await importFromGitHubUrl(url);
+            if (res.kind === 'file' && res.addedPaths.length > 0) {
+              setAttachedFiles((prev) => {
+                const next = new Set(prev);
+                for (const p of res.addedPaths) next.add(p);
+                return Array.from(next);
+              });
+            }
+            return res.kind;
+          }}
+          onClearFolder={handleClearFolder}
+          isScanningFolder={isScanningFolder}
           folderName={folderName}
           folderFiles={filePaths}
           attachedFiles={attachedFiles}
@@ -706,28 +780,62 @@ export default function App() {
           webkitdirectory=""
           onChange={(e) => handleFallbackFiles(e.target.files)}
         />
+
+        <input
+          ref={singleFileInputRef}
+          type="file"
+          className="hidden"
+          onChange={(e) => {
+            const added = handleSingleFiles(e.target.files);
+            if (added.length > 0) {
+              setAttachedFiles((prev) => {
+                const next = new Set(prev);
+                for (const p of added) next.add(p);
+                return Array.from(next);
+              });
+            }
+          }}
+        />
       </main>
 
       <ConnectKeysModal
         isOpen={isConnectModalOpen}
         onClose={() => setIsConnectModalOpen(false)}
-        onKeysChanged={(nextKeys) => {
+        initialTab={connectModalTab}
+        accountKeys={accountKeys}
+        onKeysChanged={(nextKeys, nextAccountKeys) => {
           setKeysState(nextKeys);
-          const hasGemini = Boolean(nextKeys.geminiKey.trim());
-          const hasOpenRouter = Boolean(nextKeys.openrouterKey.trim());
+          if (nextAccountKeys) {
+            setAccountKeys(nextAccountKeys);
+          }
+          const hasGemini = Boolean(
+            nextKeys.geminiKey.trim() || nextAccountKeys?.hasGeminiKey || accountKeys?.hasGeminiKey
+          );
+          const hasOpenRouter = Boolean(
+            nextKeys.openrouterKey.trim() ||
+              nextAccountKeys?.hasOpenRouterKey ||
+              accountKeys?.hasOpenRouterKey
+          );
           const currentProvider = splitProviderModel(model).provider;
           const isCurrentConnected =
             currentProvider === 'gemini' ? hasGemini : hasOpenRouter;
 
-          if (!isCurrentConnected) {
-            const firstAvailable = MODELS.find((m) =>
-              m.provider === 'gemini' ? hasGemini : hasOpenRouter
-            );
-            if (firstAvailable) {
-              setModel(firstAvailable.id);
-              setApiError(null);
-            }
-          } else {
+          void fetchAvailableModels(nextKeys)
+            .then((models) => {
+              setDynamicModels(models);
+              if (!isCurrentConnected) {
+                const firstAvailable = models.find((m) =>
+                  m.provider === 'gemini' ? hasGemini : hasOpenRouter
+                );
+                if (firstAvailable) {
+                  setModel(firstAvailable.id);
+                  setApiError(null);
+                }
+              }
+            })
+            .catch(() => undefined);
+
+          if (isCurrentConnected) {
             setApiError(null);
           }
         }}

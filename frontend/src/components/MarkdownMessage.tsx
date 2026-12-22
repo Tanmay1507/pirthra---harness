@@ -1,10 +1,96 @@
-import { useState, type ComponentPropsWithoutRef } from 'react';
+import { useMemo, useState, type ComponentPropsWithoutRef } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Copy } from 'lucide-react';
+import { Check, Code2, Copy, Download, Eye } from 'lucide-react';
 
 interface MarkdownMessageProps {
   content: string;
+}
+
+const DANGEROUS_SVG_TAGS = new Set([
+  'script',
+  'foreignobject',
+  'iframe',
+  'object',
+  'embed',
+  'link',
+]);
+
+function sanitizeAndBuildSvgDataUrl(rawSvg: string): string | null {
+  const trimmed = rawSvg.trim();
+  if (!trimmed.toLowerCase().includes('<svg') || !trimmed.toLowerCase().includes('</svg>')) {
+    return null;
+  }
+
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(trimmed, 'image/svg+xml');
+    if (doc.querySelector('parsererror')) {
+      return null;
+    }
+
+    const root = doc.documentElement;
+    if (!root || root.tagName.toLowerCase() !== 'svg') {
+      return null;
+    }
+
+    const walk = (el: Element) => {
+      const children = Array.from(el.children);
+      for (const child of children) {
+        if (DANGEROUS_SVG_TAGS.has(child.tagName.toLowerCase())) {
+          child.remove();
+          continue;
+        }
+        walk(child);
+      }
+
+      for (const attr of Array.from(el.attributes)) {
+        const name = attr.name.toLowerCase();
+        const val = attr.value.trim().toLowerCase();
+        if (name.startsWith('on')) {
+          el.removeAttribute(attr.name);
+        } else if (
+          (name === 'href' || name === 'xlink:href' || name === 'src') &&
+          (val.startsWith('javascript:') || val.startsWith('data:text/html'))
+        ) {
+          el.removeAttribute(attr.name);
+        }
+      }
+    };
+
+    walk(root);
+
+    if (!root.getAttribute('xmlns')) {
+      root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    }
+
+    const serialized = new XMLSerializer().serializeToString(root);
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
+  } catch {
+    return null;
+  }
+}
+
+function isSvgCodeBlock(language: string | undefined, codeText: string): boolean {
+  const lang = language?.toLowerCase();
+  if (lang === 'svg') return true;
+  if (lang === 'xml' || lang === 'html' || !lang) {
+    const trimmed = codeText.trim().toLowerCase();
+    return trimmed.startsWith('<svg') && trimmed.includes('</svg>');
+  }
+  return false;
+}
+
+function preprocessMarkdown(content: string): string {
+  // Wrap standalone <svg>...</svg> blocks outside fenced code blocks into ```svg fences
+  const fenceSplit = content.split(/(```[\s\S]*?```)/g);
+  return fenceSplit
+    .map((segment, index) => {
+      // Odd indices are already inside ```...``` fenced blocks
+      if (index % 2 === 1) return segment;
+      return segment.replace(/<svg\b[\s\S]*?<\/svg>/gi, (match) => `\n\`\`\`svg\n${match}\n\`\`\`\n`);
+    })
+    .join('');
 }
 
 function CodeBlock({
@@ -15,9 +101,16 @@ function CodeBlock({
   children?: React.ReactNode;
 }) {
   const [copied, setCopied] = useState(false);
+  const [viewMode, setViewMode] = useState<'preview' | 'code'>('preview');
   const match = /language-([\w-]+)/.exec(className || '');
   const language = match?.[1];
   const codeText = String(children ?? '').replace(/\n$/, '');
+
+  const isSvg = isSvgCodeBlock(language, codeText);
+  const svgDataUrl = useMemo(
+    () => (isSvg ? sanitizeAndBuildSvgDataUrl(codeText) : null),
+    [isSvg, codeText]
+  );
 
   const handleCopy = async () => {
     try {
@@ -29,32 +122,97 @@ function CodeBlock({
     }
   };
 
+  const handleDownloadSvg = () => {
+    if (!svgDataUrl) return;
+    const link = document.createElement('a');
+    link.href = svgDataUrl;
+    link.download = 'image.svg';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  };
+
+  const showPreview = Boolean(svgDataUrl) && viewMode === 'preview';
+
   return (
     <div className="my-3 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/90">
       <div className="flex items-center justify-between px-3 py-1.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-100/80 dark:bg-zinc-900 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-        <span>{language || 'code'}</span>
-        <button
-          type="button"
-          onClick={handleCopy}
-          className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
-          aria-label="Copy code"
-        >
-          {copied ? (
+        <span>{svgDataUrl ? 'svg' : language || 'code'}</span>
+        <div className="flex items-center gap-3">
+          {svgDataUrl && (
             <>
-              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
-            </>
-          ) : (
-            <>
-              <Copy className="w-3 h-3" />
-              <span>Copy</span>
+              <div className="inline-flex items-center rounded border border-zinc-200 dark:border-zinc-700 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('preview')}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 transition-colors cursor-pointer ${
+                    viewMode === 'preview'
+                      ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-zinc-950'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                  aria-label="Preview SVG"
+                >
+                  <Eye className="w-3 h-3" />
+                  <span>Preview</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('code')}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 transition-colors cursor-pointer ${
+                    viewMode === 'code'
+                      ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-zinc-950'
+                      : 'text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
+                  }`}
+                  aria-label="View SVG code"
+                >
+                  <Code2 className="w-3 h-3" />
+                  <span>Code</span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadSvg}
+                className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+                aria-label="Download SVG"
+              >
+                <Download className="w-3 h-3" />
+                <span>Save</span>
+              </button>
             </>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+            aria-label="Copy code"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3 h-3" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
-      <pre className="overflow-x-auto p-3 text-xs leading-relaxed font-mono text-zinc-800 dark:text-zinc-200">
-        <code className={className}>{codeText}</code>
-      </pre>
+      {showPreview ? (
+        <div className="p-4 flex items-center justify-center bg-white dark:bg-zinc-950/60 overflow-x-auto">
+          <img
+            src={svgDataUrl!}
+            alt="Generated SVG"
+            className="max-w-full max-h-[420px] h-auto object-contain"
+          />
+        </div>
+      ) : (
+        <pre className="overflow-x-auto p-3 text-xs leading-relaxed font-mono text-zinc-800 dark:text-zinc-200">
+          <code className={className}>{codeText}</code>
+        </pre>
+      )}
     </div>
   );
 }
@@ -115,6 +273,24 @@ const markdownComponents: Components = {
       {children}
     </a>
   ),
+  img: ({ src, alt }) => {
+    const safeSrc =
+      src &&
+      (src.startsWith('https://') ||
+        src.startsWith('http://') ||
+        src.startsWith('data:image/'))
+        ? src
+        : undefined;
+    if (!safeSrc) return null;
+    return (
+      <img
+        src={safeSrc}
+        alt={alt || 'Image'}
+        loading="lazy"
+        className="my-3 max-w-full max-h-[420px] rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950/60 object-contain"
+      />
+    );
+  },
   table: ({ children }) => (
     <div className="my-3 overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
       <table className="w-full border-collapse text-left text-xs">{children}</table>
@@ -155,10 +331,11 @@ const markdownComponents: Components = {
 };
 
 export function MarkdownMessage({ content }: MarkdownMessageProps) {
+  const processedContent = useMemo(() => preprocessMarkdown(content), [content]);
   return (
     <div className="min-w-0 break-words">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-        {content}
+        {processedContent}
       </ReactMarkdown>
     </div>
   );

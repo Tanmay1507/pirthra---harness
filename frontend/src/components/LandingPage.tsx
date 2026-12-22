@@ -196,7 +196,7 @@ export function LandingPage({
                 Enterprise Developer Infrastructure
               </p>
 
-              <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-[1.08]">
+              <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-[1.08]">
                 Lossless model switching.
                 <br />
                 65% lower token overhead.
@@ -300,7 +300,7 @@ export function LandingPage({
                       {entry.details.map((detail) => (
                         <div
                           key={detail}
-                          className="pl-[68px] text-zinc-600 dark:text-zinc-400 break-words"
+                          className="pl-4 sm:pl-[68px] text-zinc-600 dark:text-zinc-400 break-words"
                         >
                           {detail}
                         </div>
@@ -310,7 +310,7 @@ export function LandingPage({
                 </div>
 
                 {/* Card Footer */}
-                <div className="px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900 flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                <div className="px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
                   <span>{currentTrace.footerLeft}</span>
                   <span>{currentTrace.footerRight}</span>
                 </div>
