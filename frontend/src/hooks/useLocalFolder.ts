@@ -105,6 +105,58 @@ async function readFileSafely(file: File): Promise<string> {
   return file.text();
 }
 
+async function readTextSafely(text: string, totalBytes?: number): Promise<string> {
+  if (text.length > MAX_READ_BYTES) {
+    return `${text.slice(0, MAX_READ_BYTES)}\n\n... [Truncated at 200 KB${
+      totalBytes ? `; total size ${Math.round(totalBytes / 1024)} KB` : ''
+    }]`;
+  }
+  return text;
+}
+
+function parseGitHubUrl(rawUrl: string):
+  | { kind: 'file'; owner: string; repo: string; branch: string; path: string }
+  | { kind: 'tree'; owner: string; repo: string; branch?: string; subpath?: string }
+  | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const parts = parsed.pathname.split('/').filter(Boolean);
+
+  if (host === 'raw.githubusercontent.com' && parts.length >= 4) {
+    const [owner, repo, branch, ...rest] = parts;
+    return { kind: 'file', owner, repo, branch, path: rest.join('/') };
+  }
+
+  if ((host === 'github.com' || host === 'www.github.com') && parts.length >= 2) {
+    const owner = parts[0];
+    const repo = parts[1].replace(/\.git$/i, '');
+
+    if (parts.length === 2) {
+      return { kind: 'tree', owner, repo };
+    }
+
+    if (parts[2] === 'blob' && parts.length >= 5) {
+      const branch = parts[3];
+      const path = parts.slice(4).join('/');
+      return { kind: 'file', owner, repo, branch, path };
+    }
+
+    if (parts[2] === 'tree' && parts.length >= 4) {
+      const branch = parts[3];
+      const subpath = parts.slice(4).join('/');
+      return { kind: 'tree', owner, repo, branch, subpath: subpath || undefined };
+    }
+  }
+
+  return null;
+}
+
 export function useLocalFolder() {
   const [folderName, setFolderName] = useState<string | null>(null);
   const [entries, setEntries] = useState<LocalFileEntry[]>([]);
@@ -112,6 +164,7 @@ export function useLocalFolder() {
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fallbackInputRef = useRef<HTMLInputElement | null>(null);
+  const singleFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const supportsFSA =
     typeof window !== 'undefined' &&
@@ -205,6 +258,154 @@ export function useLocalFolder() {
     }
   }, []);
 
+  const openSingleFile = useCallback(() => {
+    setError(null);
+    if (singleFileInputRef.current) {
+      singleFileInputRef.current.value = '';
+      singleFileInputRef.current.click();
+    }
+  }, []);
+
+  const handleSingleFiles = useCallback((fileList: FileList | null): string[] => {
+    if (!fileList || fileList.length === 0) return [];
+
+    setError(null);
+    const addedPaths: string[] = [];
+    const newEntries: LocalFileEntry[] = [];
+
+    for (let i = 0; i < fileList.length; i++) {
+      const file = fileList[i];
+      if (!file.name || isIgnoredPath(file.name)) continue;
+      addedPaths.push(file.name);
+      newEntries.push({
+        path: file.name,
+        readText: () => readFileSafely(file),
+      });
+    }
+
+    if (newEntries.length > 0) {
+      setEntries((prev) => {
+        const byPath = new Map(prev.map((e) => [e.path, e]));
+        for (const entry of newEntries) {
+          byPath.set(entry.path, entry);
+        }
+        return Array.from(byPath.values()).sort((a, b) => a.path.localeCompare(b.path));
+      });
+    }
+
+    return addedPaths;
+  }, []);
+
+  const importFromGitHubUrl = useCallback(
+    async (rawUrl: string): Promise<{ kind: 'file' | 'folder'; addedPaths: string[] }> => {
+      const target = parseGitHubUrl(rawUrl);
+      if (!target) {
+        throw new Error(
+          'Enter a valid GitHub URL (e.g. https://github.com/owner/repo or .../blob/main/file.ts).'
+        );
+      }
+
+      setError(null);
+      setIsScanning(true);
+
+      try {
+        if (target.kind === 'file') {
+          const rawEndpoint = `https://raw.githubusercontent.com/${encodeURIComponent(
+            target.owner
+          )}/${encodeURIComponent(target.repo)}/${encodeURIComponent(
+            target.branch
+          )}/${target.path}`;
+          const res = await fetch(rawEndpoint);
+          if (!res.ok) {
+            throw new Error(`Failed to fetch file from GitHub (${res.status}).`);
+          }
+          const text = await res.text();
+          const filePath = `${target.repo}/${target.path}`;
+          const entry: LocalFileEntry = {
+            path: filePath,
+            readText: () => readTextSafely(text),
+          };
+          setEntries((prev) => {
+            const byPath = new Map(prev.map((e) => [e.path, e]));
+            byPath.set(entry.path, entry);
+            return Array.from(byPath.values()).sort((a, b) => a.path.localeCompare(b.path));
+          });
+          return { kind: 'file', addedPaths: [filePath] };
+        }
+
+        let branch = target.branch;
+        if (!branch) {
+          const repoRes = await fetch(
+            `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(
+              target.repo
+            )}`
+          );
+          if (!repoRes.ok) {
+            throw new Error(`Unable to load GitHub repository (${repoRes.status}).`);
+          }
+          const repoData = (await repoRes.json()) as { default_branch?: string };
+          branch = repoData.default_branch || 'main';
+        }
+
+        const treeRes = await fetch(
+          `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(
+            target.repo
+          )}/git/trees/${encodeURIComponent(branch)}?recursive=1`
+        );
+        if (!treeRes.ok) {
+          throw new Error(`Unable to load repository file tree (${treeRes.status}).`);
+        }
+
+        const treeData = (await treeRes.json()) as {
+          tree?: Array<{ path: string; type: string; size?: number }>;
+        };
+
+        const prefix = target.subpath ? `${target.subpath.replace(/\/+$/, '')}/` : '';
+        const collected: LocalFileEntry[] = [];
+
+        for (const item of treeData.tree ?? []) {
+          if (collected.length >= MAX_FILES) break;
+          if (item.type !== 'blob') continue;
+          if (prefix && !item.path.startsWith(prefix)) continue;
+
+          const relPath = prefix ? item.path.slice(prefix.length) : item.path;
+          if (!relPath || isIgnoredPath(relPath)) continue;
+
+          const fullPath = item.path;
+          const fileSize = item.size;
+          const rawEndpoint = `https://raw.githubusercontent.com/${encodeURIComponent(
+            target.owner
+          )}/${encodeURIComponent(target.repo)}/${encodeURIComponent(branch)}/${fullPath}`;
+
+          collected.push({
+            path: relPath,
+            readText: async () => {
+              const res = await fetch(rawEndpoint);
+              if (!res.ok) {
+                throw new Error(`Failed to fetch ${relPath} (${res.status}).`);
+              }
+              const text = await res.text();
+              return readTextSafely(text, fileSize);
+            },
+          });
+        }
+
+        collected.sort((a, b) => a.path.localeCompare(b.path));
+        const label = target.subpath
+          ? `${target.owner}/${target.repo}/${target.subpath}`
+          : `${target.owner}/${target.repo}`;
+        setFolderName(label);
+        setEntries(collected);
+        setMode('fsa');
+
+        return { kind: 'folder', addedPaths: collected.map((c) => c.path) };
+      } finally {
+        setIsScanning(false);
+      }
+    },
+    []
+  );
+
   const clearFolder = useCallback(() => {
     setFolderName(null);
     setEntries([]);
@@ -251,9 +452,13 @@ export function useLocalFolder() {
     isScanning,
     error,
     fallbackInputRef,
+    singleFileInputRef,
     workspaceContext,
     openFolder,
     handleFallbackFiles,
+    openSingleFile,
+    handleSingleFiles,
+    importFromGitHubUrl,
     readFile,
     clearFolder,
   };

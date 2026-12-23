@@ -3,6 +3,8 @@ import { Types } from 'mongoose';
 import { HarnessSSEEvent, ProviderId, WorkspaceContext } from '../../shared/types';
 import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
+import { User } from '../DB/User';
+import { decryptSecret } from '../../util/crypto';
 import { getAdapter } from '../domain/llmPort';
 import { offloadArtifacts } from '../Engine/artifactOffloader';
 import { assemblePrompt } from '../Engine/promptAssembler';
@@ -22,6 +24,7 @@ import {
   searchWeb,
   shouldAutoSearchWeb,
 } from '../Engine/webFetcher';
+import { executeHarnessDirectives } from '../Engine/toolLoop';
 
 const router = Router();
 
@@ -82,8 +85,26 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  const userApiKey = req.header('x-pithra-api-key')?.trim() || undefined;
   const targetProvider: ProviderId = provider || session.activeProvider;
+  let userApiKey = req.header('x-pithra-api-key')?.trim() || undefined;
+
+  // Fallback to encrypted API key stored on the user's account in MongoDB
+  if (!userApiKey) {
+    const userDoc = await User.findById(userId)
+      .select('encryptedGeminiKey encryptedOpenrouterKey')
+      .lean();
+    const encrypted =
+      targetProvider === 'gemini'
+        ? userDoc?.encryptedGeminiKey
+        : userDoc?.encryptedOpenrouterKey;
+    if (encrypted) {
+      try {
+        userApiKey = decryptSecret(encrypted);
+      } catch {
+        userApiKey = undefined;
+      }
+    }
+  }
 
   let adapter;
   try {
@@ -224,16 +245,74 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       isCompacted: false,
     });
 
-    // 4. Stage 2 Pipeline: Assemble cache-safe CanonicalPromptPayload
-    const assembleResult = await assemblePrompt(session, undefined, workspace);
+    // 4 & 5. Stage 2 Assembly + Execution Loop (supports sandbox code, automated checks, & MCP tools)
+    const MAX_TOOL_ROUNDS = 3;
+    let assembleResult = await assemblePrompt(session, undefined, workspace);
+    let currentPayload = assembleResult.payload;
+    let fullText = '';
+    let adapterUsage = {
+      promptTokens: 0,
+      cachedTokens: 0,
+      completionTokens: 0,
+      naivePromptTokens: 0,
+      savedTokens: 0,
+    };
 
-    // 5. Hexagonal Boundary: Stream tokens via the validated provider adapter
-    const { fullText, usage: adapterUsage } = await adapter.streamChat(
-      assembleResult.payload,
-      (chunk) => {
+    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+      let roundText = '';
+      const roundResult = await adapter.streamChat(currentPayload, (chunk) => {
+        roundText += chunk;
         sendSSE(res, { type: 'token', text: chunk });
-      }
-    );
+      });
+
+      fullText = roundText || roundResult.fullText;
+      adapterUsage = {
+        promptTokens: adapterUsage.promptTokens + roundResult.usage.promptTokens,
+        cachedTokens: adapterUsage.cachedTokens + roundResult.usage.cachedTokens,
+        completionTokens: adapterUsage.completionTokens + roundResult.usage.completionTokens,
+        naivePromptTokens: roundResult.usage.naivePromptTokens,
+        savedTokens: roundResult.usage.savedTokens,
+      };
+
+      if (round >= MAX_TOOL_ROUNDS) break;
+
+      const directiveResult = await executeHarnessDirectives(fullText, userId);
+      if (!directiveResult.hasDirectives) break;
+
+      sendSSE(res, {
+        type: 'status',
+        step: 'harness_tool',
+        detail: directiveResult.steps.join(' • '),
+      });
+
+      // Append the assistant directive turn and tool feedback turn in-memory for the next round
+      const baseIndex =
+        currentPayload.tailTurns[currentPayload.tailTurns.length - 1]?.turnIndex ?? userTurnIndex;
+      currentPayload = {
+        ...currentPayload,
+        tailTurns: [
+          ...currentPayload.tailTurns,
+          {
+            turnIndex: baseIndex + 1,
+            role: 'assistant',
+            content: fullText,
+            provider: session.activeProvider,
+            model: session.activeModel,
+            tokenCount: countTokens(fullText),
+            isCompacted: false,
+          },
+          {
+            turnIndex: baseIndex + 2,
+            role: 'user',
+            content: `${directiveResult.feedbackText}\n\nUse the tool/check results above to fix any issues or provide your final verified answer.`,
+            tokenCount: countTokens(directiveResult.feedbackText),
+            isCompacted: false,
+          },
+        ],
+      };
+
+      sendSSE(res, { type: 'token', text: '\n\n' });
+    }
 
     // 6. Persist the assistant's response turn
     const completionTokens =

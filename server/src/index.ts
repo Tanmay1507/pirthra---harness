@@ -6,6 +6,9 @@ import "dotenv/config";
 import chatRouter from "./Router/chat";
 import sessionsRouter from "./Router/sessions";
 import authRouter from "./Router/auth";
+import keysRouter from "./Router/keys";
+import modelsRouter from "./Router/models";
+import toolsRouter from "./Router/tools";
 import { requireAuth } from "./middleware/auth";
 import connectDB from "../util/db.config";
 import { requireEnv, requireNumberEnv } from "../util/env";
@@ -31,6 +34,9 @@ app.get(["/api/health", "/api/helth"], (_req: Request, res: Response) => {
 app.use("/api/auth", authRouter);
 app.use("/api/chat", requireAuth, chatRouter);
 app.use("/api/sessions", requireAuth, sessionsRouter);
+app.use("/api/keys", requireAuth, keysRouter);
+app.use("/api/models", requireAuth, modelsRouter);
+app.use("/api/tools", requireAuth, toolsRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ message: "❌ Route not found" });
