@@ -109,6 +109,28 @@ function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
+/**
+ * Loads the user's saved account key status from the server and automatically
+ * migrates any keys present only in browser localStorage into MongoDB.
+ */
+async function fetchAndMigrateAccountKeys(): Promise<AccountKeysStatus> {
+  const status = await fetchAccountKeysStatus();
+  const stored = getStoredKeys();
+  const payload: { geminiKey?: string; openrouterKey?: string } = {};
+
+  if (stored.geminiKey.trim() && !status.hasGeminiKey) {
+    payload.geminiKey = stored.geminiKey.trim();
+  }
+  if (stored.openrouterKey.trim() && !status.hasOpenRouterKey) {
+    payload.openrouterKey = stored.openrouterKey.trim();
+  }
+
+  if (Object.keys(payload).length > 0) {
+    return saveAccountKeys(payload);
+  }
+  return status;
+}
+
 export default function App() {
   const { theme, toggleTheme } = useTheme();
   const {
@@ -248,7 +270,7 @@ export default function App() {
         setCurrentUser(user);
         setIsCheckingAuth(false);
         if (user) {
-          void fetchAccountKeysStatus()
+          void fetchAndMigrateAccountKeys()
             .then(setAccountKeys)
             .catch(() => undefined);
           void fetchAvailableModels(getStoredKeys())
@@ -605,6 +627,12 @@ export default function App() {
           });
     setCurrentUser(user);
     setAuthError(null);
+    void fetchAndMigrateAccountKeys()
+      .then(setAccountKeys)
+      .catch(() => undefined);
+    void fetchAvailableModels(getStoredKeys())
+      .then(setDynamicModels)
+      .catch(() => undefined);
     await loadUserSessions();
   };
 
