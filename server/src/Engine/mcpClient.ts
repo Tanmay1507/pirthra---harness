@@ -164,6 +164,7 @@ async function postHttpRpcFrame(
   const res = await fetch(url, {
     method: 'POST',
     signal: AbortSignal.timeout(MCP_TIMEOUT_MS),
+    redirect: 'follow',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
@@ -171,6 +172,10 @@ async function postHttpRpcFrame(
     },
     body: JSON.stringify(payload),
   });
+
+  if (res.url && !isSafePublicUrl(res.url)) {
+    throw new Error('Blocked unsafe MCP redirect target.');
+  }
 
   if (!res.ok) {
     throw new McpHttpError(res.status, res.headers.get('www-authenticate'));

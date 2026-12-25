@@ -133,13 +133,38 @@ function readJsonBody(req) {
   });
 }
 
+function isAllowedOrigin(origin) {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') {
+      return true;
+    }
+    if (origin === 'https://pirthra-harness.onrender.com') {
+      return true;
+    }
+    const extra = (process.env.PITHRA_BRIDGE_ORIGINS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    return extra.includes(origin);
+  } catch {
+    return false;
+  }
+}
+
 function sendJson(res, status, data, origin) {
-  res.writeHead(status, {
+  const headers = {
     'Content-Type': 'application/json',
-    'Access-Control-Allow-Origin': origin || '*',
     'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, x-pithra-bridge-token',
-  });
+  };
+  if (origin && isAllowedOrigin(origin)) {
+    headers['Access-Control-Allow-Origin'] = origin;
+    headers['Vary'] = 'Origin';
+  }
+  res.writeHead(status, headers);
   res.end(JSON.stringify(data));
 }
 
@@ -147,14 +172,23 @@ const { port, token, rootDir } = parseArgs(process.argv.slice(2));
 const folderName = path.basename(rootDir) || rootDir;
 
 const server = http.createServer(async (req, res) => {
-  const origin = req.headers.origin || '*';
+  const origin = req.headers.origin;
+
+  if (origin && !isAllowedOrigin(origin)) {
+    sendJson(res, 403, { error: 'Origin not allowed.' }, undefined);
+    return;
+  }
 
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': origin,
+    const headers = {
       'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
       'Access-Control-Allow-Headers': 'Content-Type, x-pithra-bridge-token',
-    });
+    };
+    if (origin && isAllowedOrigin(origin)) {
+      headers['Access-Control-Allow-Origin'] = origin;
+      headers['Vary'] = 'Origin';
+    }
+    res.writeHead(204, headers);
     res.end();
     return;
   }

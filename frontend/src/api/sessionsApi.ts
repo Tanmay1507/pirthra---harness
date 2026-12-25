@@ -97,6 +97,18 @@ export async function updateSession(
   return data.session;
 }
 
+export async function rewindSession(id: string, fromTurnIndex: number): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(id)}/rewind`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fromTurnIndex }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, `Failed to rewind session (${res.status})`));
+  }
+}
+
 export async function deleteSession(id: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(id)}`, {
     method: 'DELETE',
@@ -105,4 +117,58 @@ export async function deleteSession(id: string): Promise<void> {
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, `Failed to delete session (${res.status})`));
   }
+}
+
+export async function compactSession(
+  id: string,
+  apiKey?: string
+): Promise<{
+  compacted: boolean;
+  message?: string;
+  checkpointIndex?: number;
+  workingMemory?: WorkingMemory;
+  session?: BackendSession;
+}> {
+  const headers: Record<string, string> = {};
+  if (apiKey?.trim()) {
+    headers['x-pithra-api-key'] = apiKey.trim();
+  }
+  const res = await fetch(`${API_BASE}/api/sessions/${encodeURIComponent(id)}/compact`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, `Compaction failed (${res.status})`));
+  }
+  return (await res.json()) as {
+    compacted: boolean;
+    message?: string;
+    checkpointIndex?: number;
+    workingMemory?: WorkingMemory;
+    session?: BackendSession;
+  };
+}
+
+export interface ArtifactDetail {
+  id: string;
+  sessionId: string;
+  label: string;
+  mimeType: string;
+  rawContent: string;
+  compactSummary: string;
+  rawTokens: number;
+  summaryTokens: number;
+  createdAt: string;
+}
+
+export async function fetchArtifact(id: string): Promise<ArtifactDetail> {
+  const res = await fetch(`${API_BASE}/api/artifacts/${encodeURIComponent(id)}`, {
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, `Failed to load artifact (${res.status})`));
+  }
+  const data = (await res.json()) as { artifact: ArtifactDetail };
+  return data.artifact;
 }

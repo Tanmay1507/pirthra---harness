@@ -110,6 +110,7 @@ export interface ChatFileEdit extends FileEditProposal {
 
 export interface ChatMessage {
   id: string;
+  turnIndex?: number;
   role: 'user' | 'assistant';
   content: string;
   modelUsed?: string;

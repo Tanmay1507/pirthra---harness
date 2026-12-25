@@ -11,6 +11,7 @@ import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
 import { User } from '../DB/User';
 import { decryptSecret } from '../../util/crypto';
+import { cacheDel } from '../../util/redis';
 import { getAdapter } from '../domain/llmPort';
 import { offloadArtifacts } from '../Engine/artifactOffloader';
 import { assemblePrompt } from '../Engine/promptAssembler';
@@ -421,6 +422,8 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     });
 
     res.end();
+
+    await cacheDel(`sessions:user:${req.user!.id}`, `session:${req.user!.id}:${session._id.toString()}`);
 
     // 8. Lane 2 Async Worker: Trigger background compaction without blocking the user
     void maybeRunCompaction(session._id, {

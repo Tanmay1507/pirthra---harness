@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import { decryptSecret } from '../../util/crypto';
+import { cacheGetJson, cacheSetJson } from '../../util/redis';
 import { User } from '../DB/User';
 
 const router = Router();
@@ -12,9 +14,18 @@ export interface DiscoveredModel {
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
+const REDIS_MODEL_TTL_SEC = 300;
 const openrouterCache = new Map<string, { models: DiscoveredModel[]; expiresAt: number }>();
 
+function hashKey(key: string): string {
+  return createHash('sha256').update(key).digest('hex').slice(0, 24);
+}
+
 async function fetchGeminiModels(apiKey: string): Promise<DiscoveredModel[]> {
+  const redisKey = `models:gemini:${hashKey(apiKey)}`;
+  const cached = await cacheGetJson<DiscoveredModel[]>(redisKey);
+  if (cached) return cached;
+
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
@@ -31,7 +42,7 @@ async function fetchGeminiModels(apiKey: string): Promise<DiscoveredModel[]> {
       }>;
     };
 
-    return (data.models ?? [])
+    const models = (data.models ?? [])
       .filter(
         (m) =>
           m.name &&
@@ -41,18 +52,27 @@ async function fetchGeminiModels(apiKey: string): Promise<DiscoveredModel[]> {
       .map((m) => {
         const shortName = m.name!.replace(/^models\//, '');
         return {
-          id: `gemini:${shortName}`,
+          id: `gemini:${shortName}` as const,
           provider: 'gemini' as const,
           label: m.displayName || shortName,
           contextLength: m.inputTokenLimit,
         };
       });
+
+    if (models.length > 0) {
+      await cacheSetJson(redisKey, models, REDIS_MODEL_TTL_SEC);
+    }
+    return models;
   } catch {
     return [];
   }
 }
 
 async function fetchOpenRouterModels(apiKey: string): Promise<DiscoveredModel[]> {
+  const redisKey = `models:openrouter:${hashKey(apiKey)}`;
+  const redisCached = await cacheGetJson<DiscoveredModel[]>(redisKey);
+  if (redisCached) return redisCached;
+
   const cached = openrouterCache.get(apiKey);
   if (cached && Date.now() < cached.expiresAt) {
     return cached.models;
@@ -91,6 +111,7 @@ async function fetchOpenRouterModels(apiKey: string): Promise<DiscoveredModel[]>
 
     if (models.length > 0) {
       openrouterCache.set(apiKey, { models, expiresAt: Date.now() + CACHE_TTL_MS });
+      await cacheSetJson(redisKey, models, REDIS_MODEL_TTL_SEC);
     }
     return models;
   } catch {
