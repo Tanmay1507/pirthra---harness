@@ -95,12 +95,26 @@ export interface ArtifactRef {
   tokenCount?: number;
 }
 
+export interface FileEditProposal {
+  id: string;
+  path: string;
+  action: 'write' | 'patch';
+  content: string;
+  target?: string;
+}
+
+export interface ChatFileEdit extends FileEditProposal {
+  status: 'pending' | 'applied' | 'rejected' | 'error';
+  error?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant';
   content: string;
   modelUsed?: string;
   artifacts?: ArtifactRef[];
+  fileEdits?: ChatFileEdit[];
   statusNote?: string;
   createdAt: string;
 }

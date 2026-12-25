@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { WorkspaceContext } from '../types/pithra';
+import type { FileEditProposal, WorkspaceContext } from '../types/pithra';
 
 const IGNORED_DIRS = new Set([
   'node_modules',
@@ -59,16 +59,26 @@ const BINARY_EXTENSIONS = new Set([
 const MAX_FILES = 500;
 const MAX_READ_BYTES = 200 * 1024; // 200 KB per file read
 
+interface WritableFileStream {
+  write(data: string): Promise<void>;
+  close(): Promise<void>;
+}
+
 interface DirectoryPickerHandle {
   kind: 'directory';
   name: string;
   values(): AsyncIterable<DirectoryPickerHandle | FilePickerHandle>;
+  queryPermission?(descriptor?: { mode?: 'read' | 'readwrite' }): Promise<'granted' | 'denied' | 'prompt'>;
+  requestPermission?(descriptor?: { mode?: 'read' | 'readwrite' }): Promise<'granted' | 'denied' | 'prompt'>;
+  getDirectoryHandle?(name: string, options?: { create?: boolean }): Promise<DirectoryPickerHandle>;
+  getFileHandle?(name: string, options?: { create?: boolean }): Promise<FilePickerHandle>;
 }
 
 interface FilePickerHandle {
   kind: 'file';
   name: string;
   getFile(): Promise<File>;
+  createWritable?(): Promise<WritableFileStream>;
 }
 
 type DirectoryWindow = Window & {
@@ -160,11 +170,13 @@ function parseGitHubUrl(rawUrl: string):
 export function useLocalFolder() {
   const [folderName, setFolderName] = useState<string | null>(null);
   const [entries, setEntries] = useState<LocalFileEntry[]>([]);
-  const [mode, setMode] = useState<'fsa' | 'fallback' | null>(null);
+  const [mode, setMode] = useState<'fsa' | 'fallback' | 'bridge' | null>(null);
   const [isScanning, setIsScanning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fallbackInputRef = useRef<HTMLInputElement | null>(null);
   const singleFileInputRef = useRef<HTMLInputElement | null>(null);
+  const rootHandleRef = useRef<DirectoryPickerHandle | null>(null);
+  const bridgeConfigRef = useRef<{ url: string; token: string } | null>(null);
 
   const supportsFSA =
     typeof window !== 'undefined' &&
@@ -180,7 +192,9 @@ export function useLocalFolder() {
 
     try {
       const picker = (window as DirectoryWindow).showDirectoryPicker!;
-      const rootHandle = await picker({ mode: 'read' });
+      const rootHandle = await picker({ mode: 'readwrite' });
+      bridgeConfigRef.current = null;
+      rootHandleRef.current = rootHandle;
 
       setIsScanning(true);
       const collected: LocalFileEntry[] = [];
@@ -407,6 +421,8 @@ export function useLocalFolder() {
   );
 
   const clearFolder = useCallback(() => {
+    rootHandleRef.current = null;
+    bridgeConfigRef.current = null;
     setFolderName(null);
     setEntries([]);
     setMode(null);
@@ -415,6 +431,73 @@ export function useLocalFolder() {
       fallbackInputRef.current.value = '';
     }
   }, []);
+
+  const connectBridge = useCallback(
+    async (
+      rawUrl: string,
+      rawToken: string
+    ): Promise<{ ok: boolean; folderName?: string; fileCount?: number; error?: string }> => {
+      const url = rawUrl.trim().replace(/\/$/, '');
+      const token = rawToken.trim();
+      if (!url || !token) {
+        return { ok: false, error: 'Bridge URL and Token are required.' };
+      }
+
+      setError(null);
+      setIsScanning(true);
+      try {
+        const res = await fetch(`${url}/tree`, {
+          headers: { 'x-pithra-bridge-token': token },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          folderName?: string;
+          files?: string[];
+          error?: string;
+        };
+        if (!res.ok || !Array.isArray(data.files)) {
+          throw new Error(data.error || `Bridge connection failed (${res.status}).`);
+        }
+
+        const bridgeCfg = { url, token };
+        const collected: LocalFileEntry[] = data.files.map((filePath) => ({
+          path: filePath,
+          readText: async () => {
+            const fileRes = await fetch(
+              `${bridgeCfg.url}/file?path=${encodeURIComponent(filePath)}`,
+              { headers: { 'x-pithra-bridge-token': bridgeCfg.token } }
+            );
+            const fileData = (await fileRes.json().catch(() => ({}))) as {
+              content?: string;
+              error?: string;
+            };
+            if (!fileRes.ok || typeof fileData.content !== 'string') {
+              throw new Error(fileData.error || `Failed to read ${filePath}`);
+            }
+            return fileData.content;
+          },
+        }));
+
+        rootHandleRef.current = null;
+        bridgeConfigRef.current = bridgeCfg;
+        const resolvedName = data.folderName || 'VS Code Workspace';
+        setFolderName(resolvedName);
+        setEntries(collected);
+        setMode('bridge');
+
+        return { ok: true, folderName: resolvedName, fileCount: collected.length };
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach local Pithra Bridge. Is it running?';
+        setError(msg);
+        return { ok: false, error: msg };
+      } finally {
+        setIsScanning(false);
+      }
+    },
+    []
+  );
 
   const entryMap = useMemo(() => {
     const map = new Map<string, LocalFileEntry>();
@@ -432,6 +515,209 @@ export function useLocalFolder() {
       return entry.readText();
     },
     [entryMap]
+  );
+
+  const resolveFileHandle = useCallback(
+    async (relativePath: string, create: boolean): Promise<FilePickerHandle> => {
+      const root = rootHandleRef.current;
+      if (!root) {
+        throw new Error(
+          'Direct file writing requires opening a local folder in Chrome or Edge.'
+        );
+      }
+
+      if (root.queryPermission && root.requestPermission) {
+        const perm = await root.queryPermission({ mode: 'readwrite' });
+        if (perm !== 'granted') {
+          const requested = await root.requestPermission({ mode: 'readwrite' });
+          if (requested !== 'granted') {
+            throw new Error('Write permission was not granted for this folder.');
+          }
+        }
+      }
+
+      const cleanPath = relativePath.replace(/\\/g, '/').replace(/^\.?\//, '').trim();
+      const parts = cleanPath.split('/').filter(Boolean);
+      if (parts.length === 0 || parts.some((p) => p === '..' || p === '.')) {
+        throw new Error(`Invalid file path: "${relativePath}"`);
+      }
+
+      let dir = root;
+      for (let i = 0; i < parts.length - 1; i++) {
+        if (!dir.getDirectoryHandle) {
+          throw new Error('Browser does not support directory write access.');
+        }
+        dir = await dir.getDirectoryHandle(parts[i], { create });
+      }
+
+      const fileName = parts[parts.length - 1];
+      if (!dir.getFileHandle) {
+        throw new Error('Browser does not support file write access.');
+      }
+      return dir.getFileHandle(fileName, { create });
+    },
+    []
+  );
+
+  const writeFile = useCallback(
+    async (
+      relativePath: string,
+      content: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const cleanPath = relativePath.replace(/\\/g, '/').replace(/^\.?\//, '').trim();
+        const bridge = bridgeConfigRef.current;
+
+        if (bridge) {
+          const res = await fetch(`${bridge.url}/file`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-pithra-bridge-token': bridge.token,
+            },
+            body: JSON.stringify({ path: cleanPath, content }),
+          });
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          if (!res.ok) {
+            return { ok: false, error: data.error || `Bridge write failed (${res.status}).` };
+          }
+
+          setEntries((prev) => {
+            const exists = prev.some((e) => e.path === cleanPath);
+            const nextEntry: LocalFileEntry = {
+              path: cleanPath,
+              readText: async () => {
+                const fileRes = await fetch(
+                  `${bridge.url}/file?path=${encodeURIComponent(cleanPath)}`,
+                  { headers: { 'x-pithra-bridge-token': bridge.token } }
+                );
+                const fileData = (await fileRes.json().catch(() => ({}))) as {
+                  content?: string;
+                  error?: string;
+                };
+                if (!fileRes.ok || typeof fileData.content !== 'string') {
+                  throw new Error(fileData.error || `Failed to read ${cleanPath}`);
+                }
+                return fileData.content;
+              },
+            };
+            if (exists) {
+              return prev.map((e) => (e.path === cleanPath ? nextEntry : e));
+            }
+            return [...prev, nextEntry].sort((a, b) => a.path.localeCompare(b.path));
+          });
+
+          return { ok: true };
+        }
+
+        const fileHandle = await resolveFileHandle(cleanPath, true);
+        if (!fileHandle.createWritable) {
+          return { ok: false, error: 'Browser does not support createWritable().' };
+        }
+        const writable = await fileHandle.createWritable();
+        await writable.write(content);
+        await writable.close();
+
+        // Keep local file tree & reader up to date (including newly created files)
+        setEntries((prev) => {
+          const exists = prev.some((e) => e.path === cleanPath);
+          const nextEntry: LocalFileEntry = {
+            path: cleanPath,
+            readText: async () => {
+              const file = await fileHandle.getFile();
+              return readFileSafely(file);
+            },
+          };
+          if (exists) {
+            return prev.map((e) => (e.path === cleanPath ? nextEntry : e));
+          }
+          return [...prev, nextEntry].sort((a, b) => a.path.localeCompare(b.path));
+        });
+
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to write file.',
+        };
+      }
+    },
+    [resolveFileHandle]
+  );
+
+  const applyFileEdit = useCallback(
+    async (edit: FileEditProposal): Promise<{ ok: boolean; error?: string }> => {
+      if (edit.action === 'write') {
+        return writeFile(edit.path, edit.content);
+      }
+
+      const target = edit.target ?? '';
+      if (!target) {
+        return { ok: false, error: 'Patch is missing target text to replace.' };
+      }
+
+      try {
+        const cleanPath = edit.path.replace(/\\/g, '/').replace(/^\.?\//, '').trim();
+        const bridge = bridgeConfigRef.current;
+
+        if (bridge) {
+          const res = await fetch(`${bridge.url}/patch`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-pithra-bridge-token': bridge.token,
+            },
+            body: JSON.stringify({
+              path: cleanPath,
+              target,
+              content: edit.content,
+            }),
+          });
+          const data = (await res.json().catch(() => ({}))) as { error?: string };
+          if (!res.ok) {
+            return { ok: false, error: data.error || `Bridge patch failed (${res.status}).` };
+          }
+          return { ok: true };
+        }
+
+        const fileHandle = await resolveFileHandle(cleanPath, false);
+        const file = await fileHandle.getFile();
+        const currentText = await file.text();
+        const usesCrlf = currentText.includes('\r\n');
+        const normalizedFile = currentText.replace(/\r\n/g, '\n');
+        const normalizedTarget = target.replace(/\r\n/g, '\n');
+        const normalizedContent = edit.content.replace(/\r\n/g, '\n');
+
+        let idx = normalizedFile.indexOf(normalizedTarget);
+        let matchLen = normalizedTarget.length;
+        if (idx === -1) {
+          const trimmedTarget = normalizedTarget.trim();
+          if (trimmedTarget) {
+            idx = normalizedFile.indexOf(trimmedTarget);
+            matchLen = trimmedTarget.length;
+          }
+        }
+        if (idx === -1) {
+          return {
+            ok: false,
+            error: 'Target snippet not found in file. The file may have changed.',
+          };
+        }
+
+        let updatedText =
+          normalizedFile.slice(0, idx) + normalizedContent + normalizedFile.slice(idx + matchLen);
+        if (usesCrlf) {
+          updatedText = updatedText.replace(/\n/g, '\r\n');
+        }
+        return writeFile(cleanPath, updatedText);
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to apply patch.',
+        };
+      }
+    },
+    [resolveFileHandle, writeFile]
   );
 
   const filePaths = useMemo(() => entries.map((e) => e.path), [entries]);
@@ -460,6 +746,9 @@ export function useLocalFolder() {
     handleSingleFiles,
     importFromGitHubUrl,
     readFile,
+    writeFile,
+    applyFileEdit,
+    connectBridge,
     clearFolder,
   };
 }

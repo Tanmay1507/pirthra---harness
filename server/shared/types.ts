@@ -73,10 +73,19 @@ export interface WorkspaceContext {
   fileTree: string[];
 }
 
+export interface FileEditProposal {
+  id: string;
+  path: string;
+  action: 'write' | 'patch';
+  content: string;
+  target?: string;
+}
+
 export type HarnessSSEEvent =
   | { type: 'status'; step: string; detail: string }
   | { type: 'token'; text: string }
   | { type: 'file_request'; paths: string[] }
+  | { type: 'file_edit_proposals'; edits: FileEditProposal[] }
   | { type: 'usage'; usage: NormalizedUsage; cumulativeSavedPct: number }
   | { type: 'memory_updated'; workingMemory: WorkingMemory; checkpointIndex: number }
   | { type: 'done'; turnIndex: number }

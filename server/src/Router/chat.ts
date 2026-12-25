@@ -1,6 +1,12 @@
+import { randomUUID } from 'node:crypto';
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
-import { HarnessSSEEvent, ProviderId, WorkspaceContext } from '../../shared/types';
+import {
+  FileEditProposal,
+  HarnessSSEEvent,
+  ProviderId,
+  WorkspaceContext,
+} from '../../shared/types';
 import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
 import { User } from '../DB/User';
@@ -47,6 +53,50 @@ function extractRequestedFilePaths(text: string): string[] {
     if (unique.size >= 5) break;
   }
   return Array.from(unique);
+}
+
+function stripSingleEdgeNewline(value: string): string {
+  return value.replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+}
+
+function extractFileEditProposals(text: string): FileEditProposal[] {
+  const proposals: FileEditProposal[] = [];
+
+  const editRegex = /\[\[EDIT_FILE:\s*([^\]]+?)\s*\]\]\r?\n([\s\S]*?)\[\[\/EDIT_FILE\]\]/g;
+  for (const match of text.matchAll(editRegex)) {
+    const filePath = match[1]?.trim();
+    const body = match[2] ?? '';
+    const blockMatch = body.match(
+      /<<<<<<< SEARCH\r?\n([\s\S]*?)\r?\n=======\r?\n([\s\S]*?)\r?\n>>>>>>> REPLACE/
+    );
+    if (filePath && blockMatch) {
+      proposals.push({
+        id: randomUUID(),
+        path: filePath,
+        action: 'patch',
+        target: blockMatch[1],
+        content: blockMatch[2],
+      });
+    }
+    if (proposals.length >= 10) return proposals;
+  }
+
+  const writeRegex = /\[\[WRITE_FILE:\s*([^\]]+?)\s*\]\]\r?\n([\s\S]*?)\[\[\/WRITE_FILE\]\]/g;
+  for (const match of text.matchAll(writeRegex)) {
+    const filePath = match[1]?.trim();
+    const body = stripSingleEdgeNewline(match[2] ?? '');
+    if (filePath) {
+      proposals.push({
+        id: randomUUID(),
+        path: filePath,
+        action: 'write',
+        content: body,
+      });
+    }
+    if (proposals.length >= 10) return proposals;
+  }
+
+  return proposals;
 }
 
 /**
@@ -353,6 +403,14 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
         sendSSE(res, {
           type: 'file_request',
           paths: requestedPaths,
+        });
+      }
+
+      const fileEdits = extractFileEditProposals(fullText);
+      if (fileEdits.length > 0) {
+        sendSSE(res, {
+          type: 'file_edit_proposals',
+          edits: fileEdits,
         });
       }
     }

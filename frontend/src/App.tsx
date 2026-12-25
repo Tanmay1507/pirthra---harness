@@ -147,6 +147,8 @@ export default function App() {
     handleSingleFiles,
     importFromGitHubUrl,
     readFile,
+    applyFileEdit,
+    connectBridge,
     clearFolder,
   } = useLocalFolder();
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
@@ -398,6 +400,54 @@ export default function App() {
     setAttachedFiles([]);
   };
 
+  const handleApplyFileEdit = async (messageId: string, editId: string) => {
+    const targetMsg = messages.find((m) => m.id === messageId);
+    const targetEdit = targetMsg?.fileEdits?.find((e) => e.id === editId);
+    if (!targetEdit) return;
+
+    const result = await applyFileEdit(targetEdit);
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId || !m.fileEdits) return m;
+        return {
+          ...m,
+          fileEdits: m.fileEdits.map((e) =>
+            e.id === editId
+              ? {
+                  ...e,
+                  status: result.ok ? 'applied' : 'error',
+                  error: result.error,
+                }
+              : e
+          ),
+        };
+      })
+    );
+  };
+
+  const handleRejectFileEdit = (messageId: string, editId: string) => {
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId || !m.fileEdits) return m;
+        return {
+          ...m,
+          fileEdits: m.fileEdits.map((e) =>
+            e.id === editId ? { ...e, status: 'rejected', error: undefined } : e
+          ),
+        };
+      })
+    );
+  };
+
+  const handleApplyAllFileEdits = async (messageId: string) => {
+    const targetMsg = messages.find((m) => m.id === messageId);
+    const pendingEdits =
+      targetMsg?.fileEdits?.filter((e) => e.status === 'pending' || e.status === 'error') ?? [];
+    for (const edit of pendingEdits) {
+      await handleApplyFileEdit(messageId, edit.id);
+    }
+  };
+
   const handleSend = async () => {
     const trimmed = input.trim();
     const filesToAttach = [...attachedFiles];
@@ -520,6 +570,18 @@ export default function App() {
           },
           onFileRequest: (paths) => {
             pendingFileRequest = paths;
+          },
+          onFileEditProposals: (edits) => {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId
+                  ? {
+                      ...m,
+                      fileEdits: edits.map((e) => ({ ...e, status: 'pending' as const })),
+                    }
+                  : m
+              )
+            );
           },
           onTelemetry: (t) => setTelemetry(t),
           onDone: () => {
@@ -739,6 +801,13 @@ export default function App() {
           messages={messages}
           isStreaming={isStreaming}
           onOpenArtifact={handleOpenArtifact}
+          onApplyFileEdit={(messageId, editId) => {
+            void handleApplyFileEdit(messageId, editId);
+          }}
+          onRejectFileEdit={handleRejectFileEdit}
+          onApplyAllFileEdits={(messageId) => {
+            void handleApplyAllFileEdits(messageId);
+          }}
           folderName={folderName}
           folderFileCount={filePaths.length}
           onOpenFolder={() => {
@@ -781,6 +850,7 @@ export default function App() {
           onOpenFolder={() => {
             void openFolder();
           }}
+          onConnectBridge={connectBridge}
           onImportGitHubUrl={async (url) => {
             const res = await importFromGitHubUrl(url);
             if (res.kind === 'file' && res.addedPaths.length > 0) {

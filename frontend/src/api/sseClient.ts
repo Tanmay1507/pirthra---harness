@@ -1,4 +1,5 @@
 import type {
+  FileEditProposal,
   NormalizedUsage,
   ProviderModel,
   TelemetryState,
@@ -14,6 +15,7 @@ export interface StreamHandlers {
   onChunk: (text: string) => void;
   onStatus?: (step: string, detail: string) => void;
   onFileRequest?: (paths: string[]) => void;
+  onFileEditProposals?: (edits: FileEditProposal[]) => void;
   onTelemetry: (telemetry: TelemetryState) => void;
   onMemoryUpdated?: (workingMemory: WorkingMemory, checkpointIndex: number) => void;
   onDone: (turnIndex?: number) => void;
@@ -24,6 +26,7 @@ type BackendSSEPayload =
   | { type: 'status'; step: string; detail: string }
   | { type: 'token'; text: string }
   | { type: 'file_request'; paths: string[] }
+  | { type: 'file_edit_proposals'; edits: FileEditProposal[] }
   | { type: 'usage'; usage: NormalizedUsage; cumulativeSavedPct: number }
   | { type: 'memory_updated'; workingMemory: WorkingMemory; checkpointIndex: number }
   | { type: 'done'; turnIndex: number }
@@ -69,6 +72,12 @@ function dispatchSSEFrame(raw: string, handlers: StreamHandlers): boolean {
     case 'file_request':
       if (payload.type === 'file_request' && Array.isArray(payload.paths)) {
         handlers.onFileRequest?.(payload.paths);
+      }
+      return false;
+
+    case 'file_edit_proposals':
+      if (payload.type === 'file_edit_proposals' && Array.isArray(payload.edits)) {
+        handlers.onFileEditProposals?.(payload.edits);
       }
       return false;
 

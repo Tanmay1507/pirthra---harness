@@ -9,6 +9,7 @@ import {
   Plus,
   Send,
   Square,
+  Terminal,
   X,
 } from 'lucide-react';
 import type { StoredKeysState } from '../api/authStorage';
@@ -31,6 +32,7 @@ interface ComposerProps {
   onOpenConnectModal: () => void;
   onOpenSingleFile?: () => void;
   onOpenFolder?: () => void;
+  onConnectBridge?: (url: string, token: string) => Promise<{ ok: boolean; error?: string }>;
   onImportGitHubUrl?: (url: string) => Promise<'file' | 'folder'>;
   onClearFolder?: () => void;
   isScanningFolder?: boolean;
@@ -55,6 +57,7 @@ export function Composer({
   onOpenConnectModal,
   onOpenSingleFile,
   onOpenFolder,
+  onConnectBridge,
   onImportGitHubUrl,
   onClearFolder,
   isScanningFolder = false,
@@ -69,6 +72,11 @@ export function Composer({
   const [githubUrl, setGithubUrl] = useState('');
   const [githubError, setGithubError] = useState<string | null>(null);
   const [isImportingGithub, setIsImportingGithub] = useState(false);
+  const [isBridgeMode, setIsBridgeMode] = useState(false);
+  const [bridgeUrl, setBridgeUrl] = useState('http://127.0.0.1:4179');
+  const [bridgeToken, setBridgeToken] = useState('');
+  const [bridgeError, setBridgeError] = useState<string | null>(null);
+  const [isConnectingBridge, setIsConnectingBridge] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
   const pickerRef = useRef<HTMLDivElement | null>(null);
@@ -262,6 +270,75 @@ export function Composer({
                       {isImportingGithub ? 'Importing...' : 'Import Code'}
                     </button>
                   </form>
+                ) : isBridgeMode ? (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!onConnectBridge || isConnectingBridge) return;
+                      setBridgeError(null);
+                      setIsConnectingBridge(true);
+                      const res = await onConnectBridge(bridgeUrl, bridgeToken);
+                      setIsConnectingBridge(false);
+                      if (res.ok) {
+                        setIsBridgeMode(false);
+                        setPickerOpen(false);
+                      } else {
+                        setBridgeError(res.error || 'Unable to connect to bridge.');
+                      }
+                    }}
+                    className="p-2.5 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-zinc-900 dark:text-zinc-100 flex items-center gap-1.5">
+                        <Terminal className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        Connect VS Code Bridge
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsBridgeMode(false);
+                          setBridgeError(null);
+                        }}
+                        className="text-[11px] text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer"
+                      >
+                        Back
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-snug">
+                      Run <code className="px-1 py-0.5 rounded bg-zinc-100 dark:bg-zinc-900 font-mono">npx pithra-bridge</code> in your VS Code terminal, then paste the token:
+                    </p>
+                    <input
+                      type="url"
+                      value={bridgeUrl}
+                      onChange={(e) => setBridgeUrl(e.target.value)}
+                      placeholder="http://127.0.0.1:4179"
+                      required
+                      disabled={isConnectingBridge}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                    <input
+                      type="text"
+                      value={bridgeToken}
+                      onChange={(e) => setBridgeToken(e.target.value)}
+                      placeholder="Bridge Token"
+                      autoFocus
+                      required
+                      disabled={isConnectingBridge}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:border-emerald-500 font-mono"
+                    />
+                    {bridgeError && (
+                      <p className="text-[11px] text-red-600 dark:text-red-400 leading-snug">
+                        {bridgeError}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={isConnectingBridge || !bridgeUrl.trim() || !bridgeToken.trim()}
+                      className="w-full py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium disabled:opacity-50 dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 transition-colors cursor-pointer"
+                    >
+                      {isConnectingBridge ? 'Connecting...' : 'Connect Workspace'}
+                    </button>
+                  </form>
                 ) : (
                   <>
                 <div className="p-1.5 space-y-0.5">
@@ -290,6 +367,20 @@ export function Composer({
                     >
                       <FolderOpen className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span>{folderName ? 'Change Local Folder' : 'Open Local Folder'}</span>
+                    </button>
+                  )}
+
+                  {onConnectBridge && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBridgeError(null);
+                        setIsBridgeMode(true);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs sm:text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
+                    >
+                      <Terminal className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>Connect VS Code Bridge</span>
                     </button>
                   )}
 

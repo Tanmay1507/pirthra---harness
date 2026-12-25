@@ -1,13 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, FileCode2, FolderOpen, Info, KeyRound } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  FileCode2,
+  FilePenLine,
+  FolderOpen,
+  Info,
+  KeyRound,
+  X,
+} from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
 import { PithraLogo } from './PithraLogo';
-import type { ArtifactRef, ChatMessage } from '../types/pithra';
+import type { ArtifactRef, ChatFileEdit, ChatMessage } from '../types/pithra';
 
 interface ChatThreadProps {
   messages: ChatMessage[];
   isStreaming: boolean;
   onOpenArtifact?: (artifact: ArtifactRef) => void;
+  onApplyFileEdit?: (messageId: string, editId: string) => void;
+  onRejectFileEdit?: (messageId: string, editId: string) => void;
+  onApplyAllFileEdits?: (messageId: string) => void;
   folderName?: string | null;
   folderFileCount?: number;
   onOpenFolder?: () => void;
@@ -66,10 +80,135 @@ function UserMessageContent({ content }: { content: string }) {
   );
 }
 
+function FileEditCard({
+  edit,
+  onApply,
+  onReject,
+}: {
+  edit: ChatFileEdit;
+  onApply?: () => void;
+  onReject?: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(true);
+
+  const handleCopy = () => {
+    void navigator.clipboard.writeText(edit.content).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
+
+  return (
+    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/80 dark:bg-zinc-900/70 overflow-hidden text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-zinc-200/80 dark:border-zinc-800 bg-white/70 dark:bg-zinc-900">
+        <button
+          type="button"
+          onClick={() => setExpanded((prev) => !prev)}
+          className="flex items-center gap-2 font-mono text-zinc-800 dark:text-zinc-200 hover:text-emerald-700 dark:hover:text-emerald-300 cursor-pointer min-w-0"
+        >
+          <FilePenLine className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span className="truncate font-medium">{edit.path}</span>
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-sans uppercase tracking-wide bg-zinc-200/70 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 shrink-0">
+            {edit.action === 'patch' ? 'Edit' : 'Write'}
+          </span>
+          {expanded ? (
+            <ChevronUp className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          ) : (
+            <ChevronDown className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          )}
+        </button>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+            title="Copy replacement content"
+          >
+            {copied ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+
+          {edit.status === 'applied' ? (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 font-medium">
+              <Check className="w-3 h-3" />
+              <span>Applied</span>
+            </span>
+          ) : edit.status === 'rejected' ? (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+              Dismissed
+            </span>
+          ) : (
+            <>
+              {onReject && (
+                <button
+                  type="button"
+                  onClick={onReject}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Dismiss</span>
+                </button>
+              )}
+              {onApply && (
+                <button
+                  type="button"
+                  onClick={onApply}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 font-medium transition-colors cursor-pointer"
+                >
+                  <Check className="w-3 h-3" />
+                  <span>{edit.status === 'error' ? 'Retry Apply' : 'Apply'}</span>
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+
+      {edit.error && (
+        <div className="px-3 py-1.5 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border-b border-red-200/70 dark:border-red-900/50">
+          {edit.error}
+        </div>
+      )}
+
+      {expanded && (
+        <pre className="p-3 overflow-x-auto max-h-64 font-mono text-[11px] leading-relaxed">
+          {edit.action === 'patch' && edit.target !== undefined ? (
+            <>
+              {edit.target.split('\n').map((line, i) => (
+                <div
+                  key={`del-${i}`}
+                  className="bg-red-500/10 text-red-700 dark:text-red-300 px-1.5 -mx-1.5"
+                >
+                  - {line}
+                </div>
+              ))}
+              {edit.content.split('\n').map((line, i) => (
+                <div
+                  key={`add-${i}`}
+                  className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 px-1.5 -mx-1.5"
+                >
+                  + {line}
+                </div>
+              ))}
+            </>
+          ) : (
+            <code className="text-zinc-800 dark:text-zinc-200">{edit.content}</code>
+          )}
+        </pre>
+      )}
+    </div>
+  );
+}
+
 export function ChatThread({
   messages,
   isStreaming,
   onOpenArtifact,
+  onApplyFileEdit,
+  onRejectFileEdit,
+  onApplyAllFileEdits,
   folderName,
   folderFileCount = 0,
   onOpenFolder,
@@ -156,7 +295,16 @@ export function ChatThread({
                 }`}
               >
                 {msg.role === 'assistant' && msg.content ? (
-                  <MarkdownMessage content={msg.content} />
+                  <MarkdownMessage
+                    content={
+                      msg.fileEdits && msg.fileEdits.length > 0
+                        ? msg.content
+                            .replace(/\[\[EDIT_FILE:[^\]]+\]\][\s\S]*?\[\[\/EDIT_FILE\]\]/g, '')
+                            .replace(/\[\[WRITE_FILE:[^\]]+\]\][\s\S]*?\[\[\/WRITE_FILE\]\]/g, '')
+                            .trim()
+                        : msg.content
+                    }
+                  />
                 ) : msg.role === 'user' ? (
                   <UserMessageContent content={msg.content} />
                 ) : (
@@ -187,6 +335,37 @@ export function ChatThread({
                         </span>
                       )}
                     </button>
+                  ))}
+                </div>
+              )}
+
+              {msg.fileEdits && msg.fileEdits.length > 0 && (
+                <div className="w-full max-w-full sm:max-w-[85%] space-y-2 mt-2.5">
+                  {msg.fileEdits.filter((e) => e.status === 'pending' || e.status === 'error')
+                    .length > 1 &&
+                    onApplyAllFileEdits && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => onApplyAllFileEdits(msg.id)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 text-xs font-medium transition-colors cursor-pointer"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Apply all changes</span>
+                        </button>
+                      </div>
+                    )}
+                  {msg.fileEdits.map((edit) => (
+                    <FileEditCard
+                      key={edit.id}
+                      edit={edit}
+                      onApply={
+                        onApplyFileEdit ? () => onApplyFileEdit(msg.id, edit.id) : undefined
+                      }
+                      onReject={
+                        onRejectFileEdit ? () => onRejectFileEdit(msg.id, edit.id) : undefined
+                      }
+                    />
                   ))}
                 </div>
               )}

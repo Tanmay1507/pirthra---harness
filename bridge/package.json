@@ -1,0 +1,12 @@
+{
+  "name": "pithra-bridge",
+  "version": "0.1.0",
+  "description": "Local filesystem bridge CLI for Pithra — lets Pithra read and edit code in your VS Code workspace.",
+  "type": "module",
+  "bin": {
+    "pithra-bridge": "./bin/pithra-bridge.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
