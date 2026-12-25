@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, BarChart3, ChevronDown, Menu, Zap } from 'lucide-react';
+import { ArrowRight, BarChart3, ChevronDown, Folder, Menu, Zap } from 'lucide-react';
+import { PithraLogo } from './PithraLogo';
 import { TokenStatsModal } from './TokenStatsModal';
 import type { SessionSummary, TelemetryState } from '../types/pithra';
 
 interface TopBarProps {
   telemetry: TelemetryState;
   sessions: SessionSummary[];
+  activeTitle?: string;
   onOpenMobileSidebar?: () => void;
 }
 
 export function TopBar({
   telemetry,
   sessions,
+  activeTitle,
   onOpenMobileSidebar,
 }: TopBarProps) {
   const [isStatsOpen, setIsStatsOpen] = useState(false);
@@ -39,19 +42,32 @@ export function TopBar({
   const totalTokens = telemetry.promptTokens + telemetry.completionTokens;
 
   return (
-    <header className="h-14 shrink-0 border-b border-zinc-200 dark:border-zinc-800/80 px-3 sm:px-5 flex items-center justify-between gap-2 bg-white dark:bg-zinc-950 transition-colors">
-      <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+    <header className="h-11 shrink-0 border-b border-zinc-200 dark:border-zinc-800/80 px-3 sm:px-4 flex items-center justify-between gap-2 bg-zinc-50 dark:bg-[#18181b] transition-colors">
+      <div className="flex items-center gap-2 min-w-0 shrink-0">
         {onOpenMobileSidebar && (
           <button
             type="button"
             onClick={onOpenMobileSidebar}
-            className="md:hidden p-1.5 rounded-md text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer shrink-0"
+            className="md:hidden p-1.5 rounded-md text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/70 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
             title="Open threads"
             aria-label="Open threads"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-4 h-4" />
           </button>
         )}
+        <div className="flex items-center gap-2">
+          <PithraLogo className="w-5 h-3.5 shrink-0" />
+          <span className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
+            Pithra
+          </span>
+        </div>
+      </div>
+
+      <div className="hidden sm:flex items-center justify-center gap-1.5 min-w-0 flex-1 px-4">
+        <Folder className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+        <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300 truncate max-w-md">
+          {activeTitle || 'New Pithra Session'}
+        </span>
       </div>
 
       <div ref={statsRef} className="relative shrink-0">

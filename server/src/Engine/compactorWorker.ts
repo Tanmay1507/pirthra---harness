@@ -3,6 +3,7 @@ import { CanonicalTurn, ProviderId, WorkingMemory } from '../../shared/types';
 import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
 import { getAdapter } from '../domain/llmPort';
+import { cacheDel } from '../../util/redis';
 import { countTurnsTokens } from './tokenCounter';
 import { requireEnv, requireNumberEnv } from '../../util/env';
 
@@ -120,6 +121,11 @@ export async function maybeRunCompaction(
         turnIndex: { $gt: currentCheckpointIndex, $lte: newCheckpointIndex },
       },
       { $set: { isCompacted: true } }
+    );
+
+    await cacheDel(
+      `sessions:user:${session.userId.toString()}`,
+      `session:${session.userId.toString()}:${idStr}`
     );
 
     console.log(

@@ -1,4 +1,6 @@
+import { createHash } from 'node:crypto';
 import { isIP } from 'node:net';
+import { cacheGetJson, cacheSetJson } from '../../util/redis';
 
 export interface WebPageContext {
   url: string;
@@ -56,6 +58,7 @@ export function isSafePublicUrl(rawUrl: string): boolean {
       a === 0 ||
       a === 10 ||
       a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
       (a === 169 && b === 254) ||
       (a === 172 && b >= 16 && b <= 31) ||
       (a === 192 && b === 168)
@@ -63,6 +66,10 @@ export function isSafePublicUrl(rawUrl: string): boolean {
       return false;
     }
   } else if (ipVersion === 6) {
+    const mappedV4 = host.startsWith('::ffff:') ? host.slice(7) : '';
+    if (mappedV4 && isIP(mappedV4) === 4) {
+      return isSafePublicUrl(`${parsed.protocol}//${mappedV4}`);
+    }
     if (
       host === '::1' ||
       host === '::' ||
@@ -303,9 +310,16 @@ export async function fetchWebPageContext(url: string): Promise<WebPageContext> 
     return { url, error: 'Blocked unsafe or non-public URL.' };
   }
 
+  const cacheKey = `web:page:${createHash('sha256').update(url).digest('hex').slice(0, 24)}`;
+  const cached = await cacheGetJson<WebPageContext>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   try {
     const ghContext = await fetchGitHubContext(url);
     if (ghContext) {
+      if (!ghContext.error) await cacheSetJson(cacheKey, ghContext, 900);
       return ghContext;
     }
 
@@ -362,7 +376,9 @@ export async function fetchWebPageContext(url: string): Promise<WebPageContext> 
       ? `${extracted.slice(0, MAX_PAGE_CHARS)}\n... [Page content truncated due to length]`
       : extracted;
 
-    return { url: res.url || url, title, content, truncated };
+    const result: WebPageContext = { url: res.url || url, title, content, truncated };
+    await cacheSetJson(cacheKey, result, 900);
+    return result;
   } catch (err) {
     return {
       url,
@@ -519,13 +535,26 @@ export async function searchWeb(
   const cleanQuery = query.trim().slice(0, 300);
   if (!cleanQuery) return [];
 
+  const cacheKey = `web:search:${createHash('sha256').update(`${maxResults}:${cleanQuery}`).digest('hex').slice(0, 24)}`;
+  const cached = await cacheGetJson<WebSearchResult[]>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const tavilyKey = process.env.TAVILY_API_KEY?.trim();
   if (tavilyKey) {
     const tavilyResults = await searchWithTavily(cleanQuery, tavilyKey, maxResults);
-    if (tavilyResults) return tavilyResults;
+    if (tavilyResults) {
+      await cacheSetJson(cacheKey, tavilyResults, 600);
+      return tavilyResults;
+    }
   }
 
-  return searchWithDuckDuckGo(cleanQuery, maxResults);
+  const ddgResults = await searchWithDuckDuckGo(cleanQuery, maxResults);
+  if (ddgResults.length > 0) {
+    await cacheSetJson(cacheKey, ddgResults, 600);
+  }
+  return ddgResults;
 }
 
 export function formatWebSearchBlock(

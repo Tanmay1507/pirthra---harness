@@ -9,11 +9,14 @@ import {
   FolderOpen,
   Info,
   KeyRound,
+  Pencil,
+  RotateCcw,
   X,
 } from 'lucide-react';
 import { MarkdownMessage } from './MarkdownMessage';
 import { PithraLogo } from './PithraLogo';
 import type { ArtifactRef, ChatFileEdit, ChatMessage } from '../types/pithra';
+import { User } from 'lucide-react';
 
 interface ChatThreadProps {
   messages: ChatMessage[];
@@ -27,6 +30,8 @@ interface ChatThreadProps {
   onOpenFolder?: () => void;
   hasConnectedKey?: boolean;
   onOpenConnectModal?: () => void;
+  onRegenerate?: () => void;
+  onEditMessage?: (messageId: string, newContent: string) => void;
 }
 
 const USER_PREVIEW_CHARS = 300;
@@ -214,8 +219,23 @@ export function ChatThread({
   onOpenFolder,
   hasConnectedKey = true,
   onOpenConnectModal,
+  onRegenerate,
+  onEditMessage,
 }: ChatThreadProps) {
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = useState('');
+
+  const handleCopyMessage = async (msgId: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedMsgId(msgId);
+      window.setTimeout(() => setCopiedMsgId((curr) => (curr === msgId ? null : curr)), 1600);
+    } catch {
+      // Clipboard write may fail in restricted contexts
+    }
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -285,32 +305,115 @@ export function ChatThread({
                 msg.role === 'user' ? 'items-end' : 'items-start'
               }`}
             >
-              <div
-                className={`min-w-0 text-sm leading-relaxed ${
-                  msg.role === 'user'
-                    ? 'max-w-[92%] sm:max-w-[85%] whitespace-pre-wrap bg-emerald-50 border border-emerald-200/70 text-zinc-900 dark:bg-emerald-950/45 dark:border-emerald-800/50 dark:text-zinc-100 rounded-lg px-3.5 sm:px-4 py-2.5'
-                    : msg.content
-                      ? 'max-w-full sm:max-w-[85%] text-zinc-800 dark:text-zinc-200'
-                      : 'max-w-full sm:max-w-[85%] text-emerald-600 dark:text-emerald-400'
-                }`}
-              >
-                {msg.role === 'assistant' && msg.content ? (
-                  <MarkdownMessage
-                    content={
-                      msg.fileEdits && msg.fileEdits.length > 0
-                        ? msg.content
-                            .replace(/\[\[EDIT_FILE:[^\]]+\]\][\s\S]*?\[\[\/EDIT_FILE\]\]/g, '')
-                            .replace(/\[\[WRITE_FILE:[^\]]+\]\][\s\S]*?\[\[\/WRITE_FILE\]\]/g, '')
-                            .trim()
-                        : msg.content
-                    }
+              {msg.role === 'user' && editingMsgId === msg.id ? (
+                <div className="w-full max-w-[92%] sm:max-w-[85%] rounded-lg border border-emerald-500/50 bg-white dark:bg-zinc-900 p-2.5 space-y-2 shadow-sm">
+                  <textarea
+                    rows={3}
+                    autoFocus
+                    value={editingDraft}
+                    onChange={(e) => setEditingDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setEditingMsgId(null);
+                        setEditingDraft('');
+                      } else if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        const trimmed = editingDraft.trim();
+                        if (trimmed && onEditMessage) {
+                          setEditingMsgId(null);
+                          onEditMessage(msg.id, trimmed);
+                        }
+                      }
+                    }}
+                    className="w-full resize-y rounded-md bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 px-2.5 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-emerald-500"
                   />
-                ) : msg.role === 'user' ? (
-                  <UserMessageContent content={msg.content} />
-                ) : (
-                  msg.content || (isStreaming && isLast ? '...' : '')
-                )}
-              </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMsgId(null);
+                        setEditingDraft('');
+                      }}
+                      className="px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!editingDraft.trim()}
+                      onClick={() => {
+                        const trimmed = editingDraft.trim();
+                        if (trimmed && onEditMessage) {
+                          setEditingMsgId(null);
+                          onEditMessage(msg.id, trimmed);
+                        }
+                      }}
+                      className="px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 text-xs font-medium disabled:opacity-40 cursor-pointer"
+                    >
+                      Save &amp; Send
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  className={`group relative min-w-0 text-sm leading-relaxed ${
+                    msg.role === 'user'
+                      ? 'max-w-[92%] sm:max-w-[80%] whitespace-pre-wrap bg-zinc-100 border border-zinc-200 text-zinc-900 dark:bg-[#252526] dark:border-zinc-700/80 dark:text-zinc-100 rounded-lg px-3.5 sm:px-4 py-2.5'
+                      : msg.content
+                        ? 'max-w-full sm:max-w-[88%] text-zinc-800 dark:text-zinc-200'
+                        : 'max-w-full sm:max-w-[88%] text-emerald-600 dark:text-emerald-400'
+                  }`}
+                >
+                  {msg.role === 'user' && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
+                      <User className="w-3.5 h-3.5" />
+                      <span>User</span>
+                    </div>
+                  )}
+                  {msg.role === 'assistant' && (
+                    <div className="flex items-center gap-2 mb-1.5">
+                      <PithraLogo className="w-5 h-3.5 shrink-0" />
+                      <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                        Pithra
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-200/80 dark:bg-zinc-800 text-[10px] font-medium text-zinc-600 dark:text-zinc-400">
+                        Assistant
+                      </span>
+                    </div>
+                  )}
+                  {msg.role === 'assistant' && msg.content ? (
+                    <MarkdownMessage
+                      content={
+                        msg.fileEdits && msg.fileEdits.length > 0
+                          ? msg.content
+                              .replace(/\[\[EDIT_FILE:[^\]]+\]\][\s\S]*?\[\[\/EDIT_FILE\]\]/g, '')
+                              .replace(/\[\[WRITE_FILE:[^\]]+\]\][\s\S]*?\[\[\/WRITE_FILE\]\]/g, '')
+                              .trim()
+                          : msg.content
+                      }
+                    />
+                  ) : msg.role === 'user' ? (
+                    <UserMessageContent content={msg.content} />
+                  ) : (
+                    msg.content || (isStreaming && isLast ? '...' : '')
+                  )}
+                </div>
+              )}
+
+              {msg.role === 'user' && editingMsgId !== msg.id && !isStreaming && onEditMessage && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingMsgId(msg.id);
+                    setEditingDraft(msg.content);
+                  }}
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                  title="Edit message"
+                >
+                  <Pencil className="w-3 h-3" />
+                  <span>Edit</span>
+                </button>
+              )}
 
               {msg.statusNote && (
                 <div className="flex items-center gap-1.5 text-[11px] font-mono text-emerald-700 bg-emerald-50/80 border border-emerald-200/70 dark:text-emerald-300 dark:bg-emerald-500/10 dark:border-emerald-500/20 px-2 py-0.5 rounded-md mt-1.5">
@@ -370,7 +473,45 @@ export function ChatThread({
                 </div>
               )}
 
-              {msg.modelUsed && msg.role === 'assistant' && (
+              {msg.role === 'assistant' && msg.content && !(isStreaming && isLast) && (
+                <div className="flex items-center gap-3 mt-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                  {msg.modelUsed && (
+                    <span className="font-mono text-emerald-700/80 dark:text-emerald-400/80">
+                      {msg.modelUsed}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyMessage(msg.id, msg.content)}
+                    className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+                    title="Copy response"
+                  >
+                    {copiedMsgId === msg.id ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-500" />
+                        <span className="text-emerald-600 dark:text-emerald-400">Copied</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Copy</span>
+                      </>
+                    )}
+                  </button>
+                  {isLast && onRegenerate && (
+                    <button
+                      type="button"
+                      onClick={onRegenerate}
+                      className="inline-flex items-center gap-1 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
+                      title="Regenerate response"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Regenerate</span>
+                    </button>
+                  )}
+                </div>
+              )}
+              {msg.modelUsed && msg.role === 'assistant' && isStreaming && isLast && (
                 <span className="text-[11px] font-mono text-emerald-700/80 dark:text-emerald-400/80 mt-1.5">
                   {msg.modelUsed}
                 </span>

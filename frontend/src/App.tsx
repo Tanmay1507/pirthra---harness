@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+import { StatusBar } from './components/StatusBar';
 import { ChatThread } from './components/ChatThread';
 import { Composer } from './components/Composer';
 import { ConnectKeysModal } from './components/ConnectKeysModal';
+import { ArtifactViewerModal } from './components/ArtifactViewerModal';
+import { WorkingMemoryModal } from './components/WorkingMemoryModal';
 import { AuthPage } from './components/AuthPage';
 import { LandingPage } from './components/LandingPage';
 import { useTheme } from './hooks/useTheme';
@@ -33,21 +36,27 @@ import {
   type AuthUserProfile,
 } from './api/authApi';
 import {
+  compactSession,
   createSession,
   deleteSession,
+  fetchArtifact,
   getSession,
   listSessions,
+  rewindSession,
   toSessionSummary,
   updateSession,
+  type ArtifactDetail,
 } from './api/sessionsApi';
 import type {
   ArtifactRef,
   BackendTurn,
   ChatMessage,
+  Checkpoint,
   ProviderModel,
   SessionMetrics,
   SessionSummary,
   TelemetryState,
+  WorkingMemory,
 } from './types/pithra';
 import { splitProviderModel, toProviderModel } from './types/pithra';
 
@@ -94,6 +103,7 @@ function turnsToMessages(turns: BackendTurn[]): ChatMessage[] {
     )
     .map((t) => ({
       id: t._id,
+      turnIndex: t.turnIndex,
       role: t.role,
       content: t.content,
       modelUsed: t.provider && t.model ? toProviderModel(t.provider, t.model) : t.model,
@@ -136,6 +146,7 @@ export default function App() {
   const {
     folderName,
     filePaths,
+    mode: workspaceMode,
     isScanning: isScanningFolder,
     error: folderError,
     fallbackInputRef,
@@ -171,12 +182,24 @@ export default function App() {
   const [showAuthPage, setShowAuthPage] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [activeWorkingMemory, setActiveWorkingMemory] = useState<WorkingMemory>({
+    goal: '',
+    decisions: [],
+    constraints: [],
+    activeEntities: [],
+  });
+  const [activeCheckpoint, setActiveCheckpoint] = useState<Checkpoint | null>(null);
+  const [isMemoryModalOpen, setIsMemoryModalOpen] = useState(false);
+  const [artifactModalOpen, setArtifactModalOpen] = useState(false);
+  const [artifactLoading, setArtifactLoading] = useState(false);
+  const [artifactDetail, setArtifactDetail] = useState<ArtifactDetail | null>(null);
+  const [artifactError, setArtifactError] = useState<string | null>(null);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
   const loadSeqRef = useRef(0);
 
-  const loadSessionById = async (id: string) => {
+  const loadSessionById = useCallback(async (id: string) => {
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
@@ -190,6 +213,10 @@ export default function App() {
       setModel(sessionModel);
       setMessages(turnsToMessages(turns));
       setTelemetry(metricsToTelemetry(session.metrics));
+      setActiveWorkingMemory(
+        session.workingMemory ?? { goal: '', decisions: [], constraints: [], activeEntities: [] }
+      );
+      setActiveCheckpoint(session.latestCheckpoint ?? null);
       setSessions((prev) =>
         prev.map((s) => (s.id === session._id ? toSessionSummary(session) : s))
       );
@@ -198,9 +225,9 @@ export default function App() {
       if (isAbortError(err) || seq !== loadSeqRef.current) return;
       setApiError(err instanceof Error ? err.message : 'Failed to load session.');
     }
-  };
+  }, []);
 
-  const loadUserSessions = async (signal?: AbortSignal) => {
+  const loadUserSessions = useCallback(async (signal?: AbortSignal) => {
     try {
       const list = await listSessions(signal);
       const summaries = list.map(toSessionSummary);
@@ -221,7 +248,7 @@ export default function App() {
       if (isAbortError(err)) return;
       setApiError(err instanceof Error ? err.message : 'Unable to reach Pithra backend.');
     }
-  };
+  }, [loadSessionById]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -292,7 +319,7 @@ export default function App() {
       streamAbortRef.current?.abort();
       loadAbortRef.current?.abort();
     };
-  }, []);
+  }, [loadUserSessions]);
 
   const handleNewSession = async () => {
     streamAbortRef.current?.abort();
@@ -384,9 +411,47 @@ export default function App() {
     });
   };
 
-  const handleOpenArtifact = (artifact: ArtifactRef) => {
-    // Backend does not yet expose an artifact fetch endpoint
-    console.log('Open artifact:', artifact);
+  const handleRegenerate = () => {
+    if (isStreaming) return;
+    const lastUserMsg = [...messages].reverse().find((m) => m.role === 'user');
+    if (!lastUserMsg?.content.trim()) return;
+    void handleSend(lastUserMsg.content);
+  };
+
+  const handleEditMessage = async (messageId: string, newContent: string) => {
+    if (isStreaming) return;
+    const idx = messages.findIndex((m) => m.id === messageId);
+    if (idx === -1) return;
+
+    const targetMsg = messages[idx];
+    const fromTurnIndex = targetMsg.turnIndex ?? idx + 1;
+
+    if (activeSessionId) {
+      try {
+        await rewindSession(activeSessionId, fromTurnIndex);
+      } catch (err) {
+        setApiError(err instanceof Error ? err.message : 'Failed to rewind thread.');
+        return;
+      }
+    }
+
+    setMessages((prev) => prev.slice(0, idx));
+    await handleSend(newContent);
+  };
+
+  const handleOpenArtifact = async (artifact: ArtifactRef) => {
+    setArtifactModalOpen(true);
+    setArtifactLoading(true);
+    setArtifactDetail(null);
+    setArtifactError(null);
+    try {
+      const detail = await fetchArtifact(artifact.id);
+      setArtifactDetail(detail);
+    } catch (err) {
+      setArtifactError(err instanceof Error ? err.message : 'Failed to load artifact.');
+    } finally {
+      setArtifactLoading(false);
+    }
   };
 
   const handleToggleAttachFile = (path: string) => {
@@ -448,13 +513,25 @@ export default function App() {
     }
   };
 
-  const handleSend = async () => {
-    const trimmed = input.trim();
-    const filesToAttach = [...attachedFiles];
+  const handleRenameSession = (id: string, title: string) => {
+    setSessions((prev) => prev.map((s) => (s.id === id ? { ...s, title } : s)));
+    void updateSession(id, { title }).catch((err) => {
+      setApiError(err instanceof Error ? err.message : 'Failed to rename thread.');
+    });
+  };
+
+  const handleSend = async (overrideText?: string) => {
+    const trimmed = (overrideText ?? input).trim();
+    const filesToAttach = overrideText ? [] : [...attachedFiles];
     if ((!trimmed && filesToAttach.length === 0) || isStreaming) return;
 
     const { provider } = splitProviderModel(model);
-    if (!getApiKeyForProvider(provider)) {
+    const hasProviderKey =
+      Boolean(getApiKeyForProvider(provider)) ||
+      (provider === 'openrouter'
+        ? Boolean(accountKeys?.hasOpenRouterKey)
+        : Boolean(accountKeys?.hasGeminiKey));
+    if (!hasProviderKey) {
       setApiError(
         `Connect your ${provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} API key to start chatting.`
       );
@@ -556,16 +633,24 @@ export default function App() {
               )
             );
           },
-          onStatus: (_step, detail) => {
+          onStatus: (step, detail) => {
             setMessages((prev) =>
-              prev.map((m) =>
-                m.id === userMsg.id
-                  ? {
-                      ...m,
-                      statusNote: m.statusNote ? `${m.statusNote} • ${detail}` : detail,
-                    }
-                  : m
-              )
+              prev.map((m) => {
+                if (m.id === userMsg.id) {
+                  return {
+                    ...m,
+                    statusNote: m.statusNote ? `${m.statusNote} • ${detail}` : detail,
+                  };
+                }
+                if (m.id === assistantId && step === 'harness_tool') {
+                  return {
+                    ...m,
+                    content: '',
+                    statusNote: m.statusNote ? `${m.statusNote} • ${detail}` : detail,
+                  };
+                }
+                return m;
+              })
             );
           },
           onFileRequest: (paths) => {
@@ -584,7 +669,16 @@ export default function App() {
             );
           },
           onTelemetry: (t) => setTelemetry(t),
-          onDone: () => {
+          onDone: (turnIndex) => {
+            if (typeof turnIndex === 'number') {
+              setMessages((prev) =>
+                prev.map((m) => {
+                  if (m.id === assistantId) return { ...m, turnIndex };
+                  if (m.id === userMsg.id) return { ...m, turnIndex: turnIndex - 1 };
+                  return m;
+                })
+              );
+            }
             if (!pendingFileRequest || round >= 3) {
               setIsStreaming(false);
             }
@@ -746,13 +840,22 @@ export default function App() {
   }
 
   return (
-    <div className="flex h-dvh bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 font-sans overflow-hidden transition-colors">
+    <div className="flex flex-col h-dvh bg-white text-zinc-900 dark:bg-[#1e1e1e] dark:text-zinc-100 font-sans overflow-hidden transition-colors">
+      <TopBar
+        telemetry={telemetry}
+        sessions={sessions}
+        activeTitle={sessions.find((s) => s.id === activeSessionId)?.title}
+        onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+      />
+
+      <div className="flex flex-1 min-h-0 overflow-hidden">
       <Sidebar
         sessions={sessions}
         activeSessionId={activeSessionId}
         onSelectSession={handleSelectSession}
         onNewSession={handleNewSession}
         onDeleteSession={handleDeleteSession}
+        onRenameSession={handleRenameSession}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
         isMobileOpen={isMobileSidebarOpen}
@@ -775,15 +878,17 @@ export default function App() {
           setConnectModalTab('mcp');
           setIsConnectModalOpen(true);
         }}
+        onOpenMemoryModal={activeSessionId ? () => setIsMemoryModalOpen(true) : undefined}
+        folderName={folderName}
+        folderFiles={filePaths}
+        attachedFiles={attachedFiles}
+        onToggleAttachFile={handleToggleAttachFile}
+        onOpenFolder={() => {
+          void openFolder();
+        }}
       />
 
-      <main className="flex-1 flex flex-col min-w-0">
-        <TopBar
-          telemetry={telemetry}
-          sessions={sessions}
-          onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
-        />
-
+      <main className="flex-1 flex flex-col min-w-0 bg-white dark:bg-[#1e1e1e]">
         {(apiError || folderError) && (
           <div className="px-5 py-2 bg-red-50 border-b border-red-200 text-xs text-red-700 dark:bg-red-950/60 dark:border-red-900/60 dark:text-red-200 flex items-center justify-between">
             <span>{apiError || folderError}</span>
@@ -823,12 +928,16 @@ export default function App() {
             setConnectModalTab('keys');
             setIsConnectModalOpen(true);
           }}
+          onRegenerate={handleRegenerate}
+          onEditMessage={(messageId, newContent) => {
+            void handleEditMessage(messageId, newContent);
+          }}
         />
 
         <Composer
           value={input}
           onChange={setInput}
-          onSend={handleSend}
+          onSend={() => void handleSend()}
           onStop={handleStop}
           isStreaming={isStreaming}
           disabled={
@@ -895,6 +1004,18 @@ export default function App() {
           }}
         />
       </main>
+      </div>
+
+      <StatusBar
+        folderName={folderName}
+        folderFileCount={filePaths.length}
+        workspaceMode={workspaceMode}
+        model={model}
+        telemetry={telemetry}
+        onOpenFolder={() => {
+          void openFolder();
+        }}
+      />
 
       <ConnectKeysModal
         isOpen={isConnectModalOpen}
@@ -936,6 +1057,39 @@ export default function App() {
           if (isCurrentConnected) {
             setApiError(null);
           }
+        }}
+      />
+
+      <ArtifactViewerModal
+        isOpen={artifactModalOpen}
+        isLoading={artifactLoading}
+        artifact={artifactDetail}
+        error={artifactError}
+        onClose={() => setArtifactModalOpen(false)}
+      />
+
+      <WorkingMemoryModal
+        isOpen={isMemoryModalOpen}
+        onClose={() => setIsMemoryModalOpen(false)}
+        workingMemory={activeWorkingMemory}
+        checkpoint={activeCheckpoint}
+        onSaveMemory={async (nextMemory) => {
+          if (!activeSessionId) return;
+          const updated = await updateSession(activeSessionId, { workingMemory: nextMemory });
+          setActiveWorkingMemory(updated.workingMemory);
+        }}
+        onCompactNow={async () => {
+          if (!activeSessionId) return { compacted: false, message: 'No active session.' };
+          const { provider } = splitProviderModel(model);
+          const apiKey = getApiKeyForProvider(provider);
+          const result = await compactSession(activeSessionId, apiKey);
+          if (result.workingMemory) {
+            setActiveWorkingMemory(result.workingMemory);
+          }
+          if (result.session?.latestCheckpoint) {
+            setActiveCheckpoint(result.session.latestCheckpoint);
+          }
+          return { compacted: result.compacted, message: result.message };
         }}
       />
     </div>

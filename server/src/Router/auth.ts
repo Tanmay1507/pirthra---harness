@@ -191,6 +191,21 @@ router.post('/openrouter', async (req: Request, res: Response): Promise<void> =>
     return;
   }
 
+  // Verify the API key with OpenRouter before issuing a session
+  try {
+    const verifyRes = await fetch('https://openrouter.ai/api/v1/auth/key', {
+      signal: AbortSignal.timeout(8000),
+      headers: { Authorization: `Bearer ${trimmed}` },
+    });
+    if (!verifyRes.ok) {
+      res.status(401).json({ error: 'Invalid or revoked OpenRouter API key.' });
+      return;
+    }
+  } catch {
+    res.status(502).json({ error: 'Unable to verify OpenRouter API key. Please try again.' });
+    return;
+  }
+
   const keyHash = createHash('sha256').update(trimmed).digest('hex');
 
   try {

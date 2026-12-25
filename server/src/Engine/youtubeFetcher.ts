@@ -1,3 +1,5 @@
+import { cacheGetJson, cacheSetJson } from '../../util/redis';
+
 export interface YouTubeVideoContext {
   videoId: string;
   url: string;
@@ -299,6 +301,12 @@ async function fetchOEmbedMetadata(
 export async function fetchYouTubeVideoContext(
   videoId: string
 ): Promise<YouTubeVideoContext> {
+  const cacheKey = `yt:video:${videoId}`;
+  const cached = await cacheGetJson<YouTubeVideoContext>(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
   const url = `https://www.youtube.com/watch?v=${videoId}`;
 
   let player = await fetchInnerTubePlayer(videoId);
@@ -351,7 +359,7 @@ export async function fetchYouTubeVideoContext(
     };
   }
 
-  return {
+  const result: YouTubeVideoContext = {
     videoId,
     url,
     title,
@@ -362,6 +370,8 @@ export async function fetchYouTubeVideoContext(
     transcriptLanguage: bestTrack?.languageCode,
     transcriptTruncated: transcriptResult?.truncated,
   };
+  await cacheSetJson(cacheKey, result, 1800);
+  return result;
 }
 
 /**

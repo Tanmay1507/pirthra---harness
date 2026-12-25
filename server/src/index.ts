@@ -9,8 +9,11 @@ import authRouter from "./Router/auth";
 import keysRouter from "./Router/keys";
 import modelsRouter from "./Router/models";
 import toolsRouter from "./Router/tools";
+import artifactsRouter from "./Router/artifacts";
 import { requireAuth } from "./middleware/auth";
+import { createRateLimiter } from "./middleware/rateLimit";
 import connectDB from "../util/db.config";
+import { initRedis, isRedisReady } from "../util/redis";
 import { requireEnv, requireNumberEnv } from "../util/env";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -21,22 +24,43 @@ const HOST: string = requireEnv("HOST");
 app.set("trust proxy", 1);
 
 connectDB();
-app.use(express.json());
+initRedis();
+app.use(express.json({ limit: "2mb" }));
+
+const authRateLimit = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 40,
+  message: "Too many authentication attempts. Please try again in a few minutes.",
+});
+const chatRateLimit = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  message: "Too many chat requests. Please wait a moment.",
+});
+const sandboxRateLimit = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: "Too many sandbox execution requests. Please wait a moment.",
+});
 
 app.get(["/api/health", "/api/helth"], (_req: Request, res: Response) => {
   res.json({
     status: "ok",
     service: "pithra harness engine",
+    redis: isRedisReady() ? "connected" : "disabled",
     timeStamp: new Date().toISOString(),
   });
 });
 
-app.use("/api/auth", authRouter);
-app.use("/api/chat", requireAuth, chatRouter);
+app.use("/api/auth", authRateLimit, authRouter);
+app.use("/api/chat", requireAuth, chatRateLimit, chatRouter);
 app.use("/api/sessions", requireAuth, sessionsRouter);
 app.use("/api/keys", requireAuth, keysRouter);
 app.use("/api/models", requireAuth, modelsRouter);
+app.use("/api/tools/sandbox", requireAuth, sandboxRateLimit);
+app.use("/api/tools/checks", requireAuth, sandboxRateLimit);
 app.use("/api/tools", requireAuth, toolsRouter);
+app.use("/api/artifacts", requireAuth, artifactsRouter);
 
 app.use("/api", (_req, res) => {
   res.status(404).json({ message: "❌ Route not found" });
