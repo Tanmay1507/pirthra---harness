@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pirthra-harness.onrender.com/sitemap.xml
