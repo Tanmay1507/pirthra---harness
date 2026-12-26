@@ -1,24 +1,28 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Pithra</title>
-    <script>
-      (function () {
-        try {
-          var saved = localStorage.getItem('pithra-theme');
-          var isDark = saved ? saved === 'dark' : true;
-          if (isDark) document.documentElement.classList.add('dark');
-        } catch (e) {
-          document.documentElement.classList.add('dark');
-        }
-      })();
-    </script>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="google-site-verification" content="1vPtZGGLxLGLKl4oy8r8PWncoLsX1ObmNJ6UDrU21JA" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pithra</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('pithra-theme');
+        var isDark = saved ? saved === 'dark' : true;
+        if (isDark) document.documentElement.classList.add('dark');
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+
 </html>
