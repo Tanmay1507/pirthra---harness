@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -13,8 +13,11 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { MarkdownMessage } from './MarkdownMessage';
 import { PithraLogo } from './PithraLogo';
+
+const MarkdownMessage = lazy(() =>
+  import('./MarkdownMessage').then((m) => ({ default: m.MarkdownMessage }))
+);
 import type { ArtifactRef, ChatFileEdit, ChatMessage } from '../types/pithra';
 import { User } from 'lucide-react';
 
@@ -382,16 +385,24 @@ export function ChatThread({
                     </div>
                   )}
                   {msg.role === 'assistant' && msg.content ? (
-                    <MarkdownMessage
-                      content={
-                        msg.fileEdits && msg.fileEdits.length > 0
-                          ? msg.content
-                              .replace(/\[\[EDIT_FILE:[^\]]+\]\][\s\S]*?\[\[\/EDIT_FILE\]\]/g, '')
-                              .replace(/\[\[WRITE_FILE:[^\]]+\]\][\s\S]*?\[\[\/WRITE_FILE\]\]/g, '')
-                              .trim()
-                          : msg.content
+                    <Suspense
+                      fallback={
+                        <div className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                          {msg.content}
+                        </div>
                       }
-                    />
+                    >
+                      <MarkdownMessage
+                        content={
+                          msg.fileEdits && msg.fileEdits.length > 0
+                            ? msg.content
+                                .replace(/\[\[EDIT_FILE:[^\]]+\]\][\s\S]*?\[\[\/EDIT_FILE\]\]/g, '')
+                                .replace(/\[\[WRITE_FILE:[^\]]+\]\][\s\S]*?\[\[\/WRITE_FILE\]\]/g, '')
+                                .trim()
+                            : msg.content
+                        }
+                      />
+                    </Suspense>
                   ) : msg.role === 'user' ? (
                     <UserMessageContent content={msg.content} />
                   ) : (

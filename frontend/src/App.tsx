@@ -1,15 +1,30 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { StatusBar } from './components/StatusBar';
 import { ChatThread } from './components/ChatThread';
 import { Composer } from './components/Composer';
-import { ConnectKeysModal } from './components/ConnectKeysModal';
-import { ArtifactViewerModal } from './components/ArtifactViewerModal';
-import { WorkingMemoryModal } from './components/WorkingMemoryModal';
-import { AuthPage } from './components/AuthPage';
-import { LandingPage } from './components/LandingPage';
-import { AdminDashboard } from './components/AdminDashboard';
+import { LoadingScreen } from './components/LoadingScreen';
+
+const ConnectKeysModal = lazy(() =>
+  import('./components/ConnectKeysModal').then((m) => ({ default: m.ConnectKeysModal }))
+);
+const ArtifactViewerModal = lazy(() =>
+  import('./components/ArtifactViewerModal').then((m) => ({ default: m.ArtifactViewerModal }))
+);
+const WorkingMemoryModal = lazy(() =>
+  import('./components/WorkingMemoryModal').then((m) => ({ default: m.WorkingMemoryModal }))
+);
+
+const AuthPage = lazy(() =>
+  import('./components/AuthPage').then((m) => ({ default: m.AuthPage }))
+);
+const LandingPage = lazy(() =>
+  import('./components/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const AdminDashboard = lazy(() =>
+  import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
+);
 import { useTheme } from './hooks/useTheme';
 import { useLocalFolder } from './hooks/useLocalFolder';
 import { streamMessage } from './api/sseClient';
@@ -167,6 +182,7 @@ export default function App() {
   const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [isLoadingSession, setIsLoadingSession] = useState(false);
   const [model, setModel] = useState<ProviderModel>(DEFAULT_MODEL);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -231,6 +247,7 @@ export default function App() {
     const controller = new AbortController();
     loadAbortRef.current = controller;
     const seq = ++loadSeqRef.current;
+    setIsLoadingSession(true);
 
     try {
       const { session, turns } = await getSession(id, controller.signal);
@@ -251,6 +268,10 @@ export default function App() {
     } catch (err) {
       if (isAbortError(err) || seq !== loadSeqRef.current) return;
       setApiError(err instanceof Error ? err.message : 'Failed to load session.');
+    } finally {
+      if (seq === loadSeqRef.current) {
+        setIsLoadingSession(false);
+      }
     }
   }, []);
 
@@ -833,45 +854,52 @@ export default function App() {
 
   if (isCheckingAuth) {
     return (
-      <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 text-zinc-500 flex items-center justify-center text-sm">
-        Loading Pithra...
-      </div>
+      <LoadingScreen
+        message="Loading Pithra..."
+        subtitle="Checking your session"
+      />
     );
   }
 
   if (!currentUser) {
     if (!showAuthPage && !authError) {
       return (
-        <LandingPage
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          onOpenHarness={() => setShowAuthPage(true)}
-        />
+        <Suspense fallback={<LoadingScreen message="Loading Pithra..." />}>
+          <LandingPage
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onOpenHarness={() => setShowAuthPage(true)}
+          />
+        </Suspense>
       );
     }
 
     return (
-      <AuthPage
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        initialError={authError}
-        onEmailAuth={handleEmailAuth}
-        onGoogleAuth={startGoogleOAuth}
-        onGitHubAuth={startGitHubOAuth}
-        onBackToHome={() => {
-          setAuthError(null);
-          setShowAuthPage(false);
-        }}
-      />
+      <Suspense fallback={<LoadingScreen message="Loading sign-in..." />}>
+        <AuthPage
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          initialError={authError}
+          onEmailAuth={handleEmailAuth}
+          onGoogleAuth={startGoogleOAuth}
+          onGitHubAuth={startGitHubOAuth}
+          onBackToHome={() => {
+            setAuthError(null);
+            setShowAuthPage(false);
+          }}
+        />
+      </Suspense>
     );
   }
 
   if (isAdminView && currentUser.role === 'admin') {
     return (
-      <AdminDashboard
-        currentUserId={currentUser.id}
-        onBackToApp={() => navigateToAdmin(false)}
-      />
+      <Suspense fallback={<LoadingScreen message="Loading Admin Console..." />}>
+        <AdminDashboard
+          currentUserId={currentUser.id}
+          onBackToApp={() => navigateToAdmin(false)}
+        />
+      </Suspense>
     );
   }
 
@@ -944,37 +972,41 @@ export default function App() {
           </div>
         )}
 
-        <ChatThread
-          messages={messages}
-          isStreaming={isStreaming}
-          onOpenArtifact={handleOpenArtifact}
-          onApplyFileEdit={(messageId, editId) => {
-            void handleApplyFileEdit(messageId, editId);
-          }}
-          onRejectFileEdit={handleRejectFileEdit}
-          onApplyAllFileEdits={(messageId) => {
-            void handleApplyAllFileEdits(messageId);
-          }}
-          folderName={folderName}
-          folderFileCount={filePaths.length}
-          onOpenFolder={() => {
-            void openFolder();
-          }}
-          hasConnectedKey={Boolean(
-            keysState.openrouterKey.trim() ||
-              keysState.geminiKey.trim() ||
-              accountKeys?.hasOpenRouterKey ||
-              accountKeys?.hasGeminiKey
-          )}
-          onOpenConnectModal={() => {
-            setConnectModalTab('keys');
-            setIsConnectModalOpen(true);
-          }}
-          onRegenerate={handleRegenerate}
-          onEditMessage={(messageId, newContent) => {
-            void handleEditMessage(messageId, newContent);
-          }}
-        />
+        {isLoadingSession ? (
+          <LoadingScreen fullScreen={false} message="Loading conversation..." />
+        ) : (
+          <ChatThread
+            messages={messages}
+            isStreaming={isStreaming}
+            onOpenArtifact={handleOpenArtifact}
+            onApplyFileEdit={(messageId, editId) => {
+              void handleApplyFileEdit(messageId, editId);
+            }}
+            onRejectFileEdit={handleRejectFileEdit}
+            onApplyAllFileEdits={(messageId) => {
+              void handleApplyAllFileEdits(messageId);
+            }}
+            folderName={folderName}
+            folderFileCount={filePaths.length}
+            onOpenFolder={() => {
+              void openFolder();
+            }}
+            hasConnectedKey={Boolean(
+              keysState.openrouterKey.trim() ||
+                keysState.geminiKey.trim() ||
+                accountKeys?.hasOpenRouterKey ||
+                accountKeys?.hasGeminiKey
+            )}
+            onOpenConnectModal={() => {
+              setConnectModalTab('keys');
+              setIsConnectModalOpen(true);
+            }}
+            onRegenerate={handleRegenerate}
+            onEditMessage={(messageId, newContent) => {
+              void handleEditMessage(messageId, newContent);
+            }}
+          />
+        )}
 
         <Composer
           value={input}
@@ -1059,81 +1091,93 @@ export default function App() {
         }}
       />
 
-      <ConnectKeysModal
-        isOpen={isConnectModalOpen}
-        onClose={() => setIsConnectModalOpen(false)}
-        initialTab={connectModalTab}
-        accountKeys={accountKeys}
-        onKeysChanged={(nextKeys, nextAccountKeys) => {
-          setKeysState(nextKeys);
-          if (nextAccountKeys) {
-            setAccountKeys(nextAccountKeys);
-          }
-          const hasGemini = Boolean(
-            nextKeys.geminiKey.trim() || nextAccountKeys?.hasGeminiKey || accountKeys?.hasGeminiKey
-          );
-          const hasOpenRouter = Boolean(
-            nextKeys.openrouterKey.trim() ||
-              nextAccountKeys?.hasOpenRouterKey ||
-              accountKeys?.hasOpenRouterKey
-          );
-          const currentProvider = splitProviderModel(model).provider;
-          const isCurrentConnected =
-            currentProvider === 'gemini' ? hasGemini : hasOpenRouter;
-
-          void fetchAvailableModels(nextKeys)
-            .then((models) => {
-              setDynamicModels(models);
-              if (!isCurrentConnected) {
-                const firstAvailable = models.find((m) =>
-                  m.provider === 'gemini' ? hasGemini : hasOpenRouter
-                );
-                if (firstAvailable) {
-                  setModel(firstAvailable.id);
-                  setApiError(null);
-                }
+      {isConnectModalOpen && (
+        <Suspense fallback={null}>
+          <ConnectKeysModal
+            isOpen={isConnectModalOpen}
+            onClose={() => setIsConnectModalOpen(false)}
+            initialTab={connectModalTab}
+            accountKeys={accountKeys}
+            onKeysChanged={(nextKeys, nextAccountKeys) => {
+              setKeysState(nextKeys);
+              if (nextAccountKeys) {
+                setAccountKeys(nextAccountKeys);
               }
-            })
-            .catch(() => undefined);
+              const hasGemini = Boolean(
+                nextKeys.geminiKey.trim() || nextAccountKeys?.hasGeminiKey || accountKeys?.hasGeminiKey
+              );
+              const hasOpenRouter = Boolean(
+                nextKeys.openrouterKey.trim() ||
+                  nextAccountKeys?.hasOpenRouterKey ||
+                  accountKeys?.hasOpenRouterKey
+              );
+              const currentProvider = splitProviderModel(model).provider;
+              const isCurrentConnected =
+                currentProvider === 'gemini' ? hasGemini : hasOpenRouter;
 
-          if (isCurrentConnected) {
-            setApiError(null);
-          }
-        }}
-      />
+              void fetchAvailableModels(nextKeys)
+                .then((models) => {
+                  setDynamicModels(models);
+                  if (!isCurrentConnected) {
+                    const firstAvailable = models.find((m) =>
+                      m.provider === 'gemini' ? hasGemini : hasOpenRouter
+                    );
+                    if (firstAvailable) {
+                      setModel(firstAvailable.id);
+                      setApiError(null);
+                    }
+                  }
+                })
+                .catch(() => undefined);
 
-      <ArtifactViewerModal
-        isOpen={artifactModalOpen}
-        isLoading={artifactLoading}
-        artifact={artifactDetail}
-        error={artifactError}
-        onClose={() => setArtifactModalOpen(false)}
-      />
+              if (isCurrentConnected) {
+                setApiError(null);
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
-      <WorkingMemoryModal
-        isOpen={isMemoryModalOpen}
-        onClose={() => setIsMemoryModalOpen(false)}
-        workingMemory={activeWorkingMemory}
-        checkpoint={activeCheckpoint}
-        onSaveMemory={async (nextMemory) => {
-          if (!activeSessionId) return;
-          const updated = await updateSession(activeSessionId, { workingMemory: nextMemory });
-          setActiveWorkingMemory(updated.workingMemory);
-        }}
-        onCompactNow={async () => {
-          if (!activeSessionId) return { compacted: false, message: 'No active session.' };
-          const { provider } = splitProviderModel(model);
-          const apiKey = getApiKeyForProvider(provider);
-          const result = await compactSession(activeSessionId, apiKey);
-          if (result.workingMemory) {
-            setActiveWorkingMemory(result.workingMemory);
-          }
-          if (result.session?.latestCheckpoint) {
-            setActiveCheckpoint(result.session.latestCheckpoint);
-          }
-          return { compacted: result.compacted, message: result.message };
-        }}
-      />
+      {artifactModalOpen && (
+        <Suspense fallback={null}>
+          <ArtifactViewerModal
+            isOpen={artifactModalOpen}
+            isLoading={artifactLoading}
+            artifact={artifactDetail}
+            error={artifactError}
+            onClose={() => setArtifactModalOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {isMemoryModalOpen && (
+        <Suspense fallback={null}>
+          <WorkingMemoryModal
+            isOpen={isMemoryModalOpen}
+            onClose={() => setIsMemoryModalOpen(false)}
+            workingMemory={activeWorkingMemory}
+            checkpoint={activeCheckpoint}
+            onSaveMemory={async (nextMemory) => {
+              if (!activeSessionId) return;
+              const updated = await updateSession(activeSessionId, { workingMemory: nextMemory });
+              setActiveWorkingMemory(updated.workingMemory);
+            }}
+            onCompactNow={async () => {
+              if (!activeSessionId) return { compacted: false, message: 'No active session.' };
+              const { provider } = splitProviderModel(model);
+              const apiKey = getApiKeyForProvider(provider);
+              const result = await compactSession(activeSessionId, apiKey);
+              if (result.workingMemory) {
+                setActiveWorkingMemory(result.workingMemory);
+              }
+              if (result.session?.latestCheckpoint) {
+                setActiveCheckpoint(result.session.latestCheckpoint);
+              }
+              return { compacted: result.compacted, message: result.message };
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
