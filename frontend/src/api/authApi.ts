@@ -6,6 +6,26 @@ export interface AuthUserProfile {
   name: string;
   avatarUrl?: string;
   hasOpenRouter?: boolean;
+  role?: 'user' | 'admin';
+  status?: 'active' | 'suspended';
+  plan?: {
+    tier: 'free' | 'pro' | 'enterprise';
+    tokenQuotaMonthly?: number;
+    requestQuotaDaily?: number;
+    stripeSubscriptionStatus?: 'none' | 'active' | 'past_due' | 'canceled' | 'trialing';
+  };
+}
+
+export interface HealthStatus {
+  status: string;
+  maintenanceMode?: boolean;
+  maintenanceBanner?: string;
+}
+
+export async function fetchHealthStatus(): Promise<HealthStatus> {
+  const res = await fetch(`${API_BASE}/api/health`, { credentials: 'include' });
+  if (!res.ok) return { status: 'error' };
+  return (await res.json()) as HealthStatus;
 }
 
 async function readError(res: Response, fallback: string): Promise<string> {

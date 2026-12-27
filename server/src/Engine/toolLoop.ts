@@ -1,6 +1,8 @@
 import { Types } from 'mongoose';
 import { CheckKind, runAutomatedChecks } from './feedbackLoop';
 import { callMcpTool } from './mcpClient';
+import { adminTelemetry } from './adminTelemetry';
+import { getRuntimeConfig } from './runtimeConfig';
 import { executeSandboxedCode, SandboxFile } from './sandboxRunner';
 
 export interface ToolDirectiveResult {
@@ -39,16 +41,19 @@ export async function executeHarnessDirectives(
   const outputs: string[] = [];
   const steps: string[] = [];
 
+  const runtimeFeatures = getRuntimeConfig().features;
+
   // 1. [[RUN_CODE: lang]] ... [[/RUN_CODE]]
   RUN_CODE_RE.lastIndex = 0;
   let codeMatch: RegExpExecArray | null;
   let codeRuns = 0;
-  while ((codeMatch = RUN_CODE_RE.exec(assistantText)) !== null && codeRuns < 2) {
+  while (runtimeFeatures.sandboxEnabled && (codeMatch = RUN_CODE_RE.exec(assistantText)) !== null && codeRuns < 2) {
     codeRuns++;
     const lang = codeMatch[1].trim();
     const code = codeMatch[2].trim();
     steps.push(`Running ${lang} in isolated sandbox`);
     const res = await executeSandboxedCode(lang, code);
+    adminTelemetry.recordSandboxRun(res.exitCode === 0, res.exitCode !== 0 ? res.stderr || `Exit ${res.exitCode}` : undefined);
     outputs.push(
       [
         `[SANDBOX EXECUTION RESULT | Language: ${lang} | Exit Code: ${res.exitCode} | ${res.durationMs}ms]`,
@@ -83,7 +88,7 @@ export async function executeHarnessDirectives(
   MCP_CALL_RE.lastIndex = 0;
   let mcpMatch: RegExpExecArray | null;
   let mcpCalls = 0;
-  while ((mcpMatch = MCP_CALL_RE.exec(assistantText)) !== null && mcpCalls < 3) {
+  while (runtimeFeatures.mcpEnabled && (mcpMatch = MCP_CALL_RE.exec(assistantText)) !== null && mcpCalls < 3) {
     mcpCalls++;
     const serverName = mcpMatch[1].trim();
     const toolName = mcpMatch[2].trim();
@@ -103,10 +108,10 @@ export async function executeHarnessDirectives(
       const mcpResult = await callMcpTool(serverName, toolName, parsedArgs, userId);
       outputs.push(`[MCP RESULT | ${serverName}.${toolName}]\n${mcpResult.slice(0, 12_000)}`);
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'MCP call failed';
+      adminTelemetry.recordMcpToolError(`${serverName}.${toolName}: ${msg}`);
       outputs.push(
-        `[MCP RESULT | ${serverName}.${toolName}]\nError: ${
-          err instanceof Error ? err.message : 'MCP call failed'
-        }`
+        `[MCP RESULT | ${serverName}.${toolName}]\nError: ${msg}`
       );
     }
   }

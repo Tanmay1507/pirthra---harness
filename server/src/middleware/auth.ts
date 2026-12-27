@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { NextFunction, Request, Response } from 'express';
 import { requireEnv } from '../../util/env';
+import { IUser, User } from '../DB/User';
 
 export const AUTH_COOKIE_NAME = 'pithra_session';
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -9,18 +10,21 @@ export interface AuthUser {
   id: string;
   email?: string;
   name: string;
+  iat?: number;
 }
 
 declare global {
   namespace Express {
     interface Request {
       user?: AuthUser;
+      userRecord?: Pick<IUser, '_id' | 'role' | 'status' | 'tokenRevokedAfter' | 'lastActiveAt' | 'plan' | 'email'>;
     }
   }
 }
 
 interface TokenPayload extends AuthUser {
   exp: number;
+  iat: number;
 }
 
 function getAuthSecret(): string {
@@ -41,10 +45,23 @@ function base64UrlDecode(input: string): string {
   return Buffer.from(padded + '='.repeat(padLen), 'base64').toString('utf8');
 }
 
+export function isAdminEmail(email?: string): boolean {
+  if (!email) return false;
+  const raw = process.env.ADMIN_EMAILS || '';
+  if (!raw.trim()) return false;
+  const list = raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return list.includes(email.trim().toLowerCase());
+}
+
 export function signAuthToken(user: AuthUser): string {
+  const nowSec = Math.floor(Date.now() / 1000);
   const payload: TokenPayload = {
     ...user,
-    exp: Math.floor(Date.now() / 1000) + TOKEN_TTL_SECONDS,
+    iat: nowSec,
+    exp: nowSec + TOKEN_TTL_SECONDS,
   };
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
   const signature = createHmac('sha256', getAuthSecret())
@@ -79,6 +96,7 @@ export function verifyAuthToken(token: string): AuthUser | null {
       id: parsed.id,
       email: parsed.email,
       name: parsed.name || 'Pithra User',
+      iat: parsed.iat,
     };
   } catch {
     return null;
@@ -143,12 +161,70 @@ export function clearAuthCookie(res: Response): void {
   });
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+const LAST_ACTIVE_THROTTLE_MS = 5 * 60 * 1000;
+
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const user = extractAuthUser(req);
   if (!user) {
     res.status(401).json({ error: 'Authentication required. Please sign in.' });
     return;
   }
-  req.user = user;
+
+  try {
+    const dbUser = await User.findById(user.id)
+      .select('role status tokenRevokedAfter lastActiveAt plan email')
+      .lean();
+
+    if (!dbUser) {
+      clearAuthCookie(res);
+      res.status(401).json({ error: 'Account not found. Please sign in again.' });
+      return;
+    }
+
+    if (dbUser.status === 'suspended') {
+      clearAuthCookie(res);
+      res.status(403).json({ error: 'Your account has been suspended. Contact support.' });
+      return;
+    }
+
+    if (dbUser.tokenRevokedAfter) {
+      const revokedAtSec = Math.floor(new Date(dbUser.tokenRevokedAfter).getTime() / 1000);
+      if (!user.iat || user.iat < revokedAtSec) {
+        clearAuthCookie(res);
+        res.status(401).json({ error: 'Session revoked. Please sign in again.' });
+        return;
+      }
+    }
+
+    // Auto-promote if email is listed in ADMIN_EMAILS env var
+    const effectiveRole = dbUser.role === 'admin' || isAdminEmail(dbUser.email) ? 'admin' : 'user';
+    if (effectiveRole === 'admin' && dbUser.role !== 'admin') {
+      void User.updateOne({ _id: dbUser._id }, { $set: { role: 'admin' } }).catch(() => {});
+    }
+
+    // Throttled lastActiveAt update for DAU/WAU/MAU telemetry
+    const now = Date.now();
+    const lastActiveMs = dbUser.lastActiveAt ? new Date(dbUser.lastActiveAt).getTime() : 0;
+    if (now - lastActiveMs > LAST_ACTIVE_THROTTLE_MS) {
+      void User.updateOne({ _id: dbUser._id }, { $set: { lastActiveAt: new Date(now) } }).catch(() => {});
+    }
+
+    req.user = user;
+    req.userRecord = {
+      ...dbUser,
+      role: effectiveRole,
+    };
+    next();
+  } catch (err) {
+    console.error('[Pithra requireAuth] Error:', err);
+    res.status(500).json({ error: 'Authentication verification failed.' });
+  }
+}
+
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user || req.userRecord?.role !== 'admin') {
+    res.status(403).json({ error: 'Admin access required.' });
+    return;
+  }
   next();
 }

@@ -9,6 +9,7 @@ import { ArtifactViewerModal } from './components/ArtifactViewerModal';
 import { WorkingMemoryModal } from './components/WorkingMemoryModal';
 import { AuthPage } from './components/AuthPage';
 import { LandingPage } from './components/LandingPage';
+import { AdminDashboard } from './components/AdminDashboard';
 import { useTheme } from './hooks/useTheme';
 import { useLocalFolder } from './hooks/useLocalFolder';
 import { streamMessage } from './api/sseClient';
@@ -26,6 +27,7 @@ import {
   type DiscoveredModelOption,
 } from './api/keysApi';
 import {
+  fetchHealthStatus,
   getCurrentUser,
   loginWithEmail,
   loginWithOpenRouterKey,
@@ -194,6 +196,31 @@ export default function App() {
   const [artifactLoading, setArtifactLoading] = useState(false);
   const [artifactDetail, setArtifactDetail] = useState<ArtifactDetail | null>(null);
   const [artifactError, setArtifactError] = useState<string | null>(null);
+  const [isAdminView, setIsAdminView] = useState(() => window.location.pathname === '/admin');
+  const [maintenanceBanner, setMaintenanceBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setIsAdminView(window.location.pathname === '/admin');
+    };
+    window.addEventListener('popstate', onPopState);
+    void fetchHealthStatus()
+      .then((h) => {
+        if (h.maintenanceMode && h.maintenanceBanner) {
+          setMaintenanceBanner(h.maintenanceBanner);
+        }
+      })
+      .catch(() => undefined);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateToAdmin = useCallback((open: boolean) => {
+    setIsAdminView(open);
+    const targetPath = open ? '/admin' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+  }, []);
 
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -839,8 +866,22 @@ export default function App() {
     );
   }
 
+  if (isAdminView && currentUser.role === 'admin') {
+    return (
+      <AdminDashboard
+        currentUserId={currentUser.id}
+        onBackToApp={() => navigateToAdmin(false)}
+      />
+    );
+  }
+
   return (
     <div className="flex flex-col h-dvh bg-white text-zinc-900 dark:bg-[#1e1e1e] dark:text-zinc-100 font-sans overflow-hidden transition-colors">
+      {maintenanceBanner && (
+        <div className="px-4 py-1.5 bg-amber-50 border-b border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-900/60 dark:text-amber-200 text-xs text-center font-medium">
+          {maintenanceBanner}
+        </div>
+      )}
       <TopBar
         telemetry={telemetry}
         sessions={sessions}
@@ -879,6 +920,7 @@ export default function App() {
           setIsConnectModalOpen(true);
         }}
         onOpenMemoryModal={activeSessionId ? () => setIsMemoryModalOpen(true) : undefined}
+        onOpenAdmin={currentUser.role === 'admin' ? () => navigateToAdmin(true) : undefined}
         folderName={folderName}
         folderFiles={filePaths}
         attachedFiles={attachedFiles}

@@ -32,6 +32,8 @@ import {
   shouldAutoSearchWeb,
 } from '../Engine/webFetcher';
 import { executeHarnessDirectives } from '../Engine/toolLoop';
+import { getRuntimeConfig } from '../Engine/runtimeConfig';
+import { adminTelemetry } from '../Engine/adminTelemetry';
 
 const router = Router();
 
@@ -116,6 +118,14 @@ function sendSSE(res: Response, event: HarnessSSEEvent): void {
  * real-time SSE token streaming, telemetry metering, and triggers Lane 2 compaction.
  */
 router.post('/', async (req: Request, res: Response): Promise<void> => {
+  const runtimeCfg = getRuntimeConfig();
+  if (runtimeCfg.maintenanceMode && req.userRecord?.role !== 'admin') {
+    res.status(503).json({
+      error: runtimeCfg.maintenanceBanner || 'Pithra is undergoing maintenance. Please try again shortly.',
+    });
+    return;
+  }
+
   const { sessionId, message, provider, model, workspace } = req.body as ChatRequestBody;
 
   // Validate inputs before opening the SSE stream
@@ -217,7 +227,9 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     // 2b. Enrich any YouTube URLs in the user's message with metadata + transcript
     let turnContent = offloadResult.processedContent;
     let turnTokens = offloadResult.finalTokens;
-    const youtubeVideoIds = extractYouTubeVideoIds(message);
+    const youtubeVideoIds = runtimeCfg.features.youtubeFetcherEnabled
+      ? extractYouTubeVideoIds(message)
+      : [];
 
     if (youtubeVideoIds.length > 0) {
       sendSSE(res, {
@@ -227,7 +239,16 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       });
 
       const videoContexts = await Promise.all(
-        youtubeVideoIds.map((id) => fetchYouTubeVideoContext(id))
+        youtubeVideoIds.map(async (id) => {
+          try {
+            const ctx = await fetchYouTubeVideoContext(id);
+            adminTelemetry.recordYouTubeFetcher(true);
+            return ctx;
+          } catch (err) {
+            adminTelemetry.recordYouTubeFetcher(false, err instanceof Error ? err.message : 'YouTube fetch error');
+            throw err;
+          }
+        })
       );
       const ytBlock = formatYouTubeContextBlock(videoContexts);
       if (ytBlock) {
@@ -237,7 +258,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
     }
 
     // 2c. Enrich any non-YouTube web URLs in the user's message
-    const webUrls = extractWebUrls(message);
+    const webUrls = runtimeCfg.features.webFetcherEnabled ? extractWebUrls(message) : [];
     if (webUrls.length > 0) {
       sendSSE(res, {
         type: 'status',
@@ -246,7 +267,16 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       });
 
       const pageContexts = await Promise.all(
-        webUrls.map((url) => fetchWebPageContext(url))
+        webUrls.map(async (url) => {
+          try {
+            const ctx = await fetchWebPageContext(url);
+            adminTelemetry.recordWebFetcher(true);
+            return ctx;
+          } catch (err) {
+            adminTelemetry.recordWebFetcher(false, err instanceof Error ? err.message : 'Web fetch error');
+            throw err;
+          }
+        })
       );
       const webBlock = formatWebPageContextBlock(pageContexts);
       if (webBlock) {
@@ -257,7 +287,7 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
 
     // 2d. Auto-detect when live web search is needed (when no URLs were already pasted)
     const hasPastedUrls = youtubeVideoIds.length > 0 || webUrls.length > 0;
-    if (!hasPastedUrls && shouldAutoSearchWeb(message)) {
+    if (runtimeCfg.features.webFetcherEnabled && !hasPastedUrls && shouldAutoSearchWeb(message)) {
       const searchQuery = message.replace(/https?:\/\/\S+/gi, '').trim().slice(0, 300);
       if (searchQuery) {
         sendSSE(res, {
@@ -268,10 +298,12 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
 
         try {
           const results = await searchWeb(searchQuery);
+          adminTelemetry.recordWebFetcher(true);
           const searchBlock = formatWebSearchBlock(searchQuery, results);
           turnContent = `${turnContent}\n\n${searchBlock}`;
           turnTokens = countTokens(turnContent);
         } catch (err) {
+          adminTelemetry.recordWebFetcher(false, err instanceof Error ? err.message : 'Web search error');
           const searchBlock = formatWebSearchBlock(
             searchQuery,
             [],

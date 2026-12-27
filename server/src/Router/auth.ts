@@ -6,6 +6,7 @@ import { User, IUser } from '../DB/User';
 import {
   clearAuthCookie,
   extractAuthUser,
+  isAdminEmail,
   parseCookieHeader,
   setAuthCookie,
 } from '../middleware/auth';
@@ -21,12 +22,16 @@ function getFrontendUrl(): string {
 }
 
 function toPublicUser(user: IUser) {
+  const effectiveRole = user.role === 'admin' || isAdminEmail(user.email) ? 'admin' : 'user';
   return {
     id: user._id.toString(),
     email: user.email,
     name: user.name,
     avatarUrl: user.avatarUrl,
     hasOpenRouter: Boolean(user.openrouterKeyHash),
+    role: effectiveRole,
+    status: user.status || 'active',
+    plan: user.plan || { tier: 'free', stripeSubscriptionStatus: 'none' },
   };
 }
 
@@ -64,10 +69,18 @@ router.get('/me', async (req: Request, res: Response): Promise<void> => {
 
   try {
     const user = await User.findById(authUser.id).lean();
-    if (!user) {
+    if (!user || user.status === 'suspended') {
       clearAuthCookie(res);
       res.json({ user: null });
       return;
+    }
+    if (user.tokenRevokedAfter) {
+      const revokedAtSec = Math.floor(new Date(user.tokenRevokedAfter).getTime() / 1000);
+      if (!authUser.iat || authUser.iat < revokedAtSec) {
+        clearAuthCookie(res);
+        res.json({ user: null });
+        return;
+      }
     }
     res.json({ user: toPublicUser(user as IUser) });
   } catch (err) {
@@ -93,8 +106,8 @@ router.post('/signup', async (req: Request, res: Response): Promise<void> => {
     return;
   }
 
-  if (!password || password.length < 8) {
-    res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  if (!password || password.length < 8 || password.length > 128) {
+    res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
     return;
   }
 
@@ -138,8 +151,8 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
   };
 
   const normalizedEmail = email?.trim().toLowerCase();
-  if (!normalizedEmail || !password) {
-    res.status(400).json({ error: 'Email and password are required.' });
+  if (!normalizedEmail || !password || password.length > 128) {
+    res.status(400).json({ error: 'Valid email and password are required.' });
     return;
   }
 
@@ -147,6 +160,11 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     const user = await User.findOne({ email: normalizedEmail });
     if (!user || !user.passwordHash) {
       res.status(401).json({ error: 'Invalid email or password.' });
+      return;
+    }
+
+    if (user.status === 'suspended') {
+      res.status(403).json({ error: 'Your account has been suspended. Contact support.' });
       return;
     }
 
@@ -171,9 +189,16 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
 
 /**
  * POST /api/auth/logout
- * Clears the HttpOnly session cookie.
+ * Clears the HttpOnly session cookie and revokes active tokens server-side.
  */
-router.post('/logout', (_req: Request, res: Response): void => {
+router.post('/logout', async (req: Request, res: Response): Promise<void> => {
+  const authUser = extractAuthUser(req);
+  if (authUser) {
+    await User.updateOne(
+      { _id: authUser.id },
+      { $set: { tokenRevokedAfter: new Date() } }
+    ).catch(() => {});
+  }
   clearAuthCookie(res);
   res.json({ ok: true });
 });
@@ -213,6 +238,11 @@ router.post('/openrouter', async (req: Request, res: Response): Promise<void> =>
     let user: HydratedDocument<IUser> | null = null;
 
     if (currentAuth) {
+      const existingOwner = await User.findOne({ openrouterKeyHash: keyHash }).select('_id').lean();
+      if (existingOwner && existingOwner._id.toString() !== currentAuth.id) {
+        res.status(409).json({ error: 'This OpenRouter key is already linked to another account.' });
+        return;
+      }
       user = await User.findById(currentAuth.id);
       if (user && !user.openrouterKeyHash) {
         user.openrouterKeyHash = keyHash;
@@ -248,7 +278,7 @@ router.post('/openrouter', async (req: Request, res: Response): Promise<void> =>
  * GET /api/auth/google
  * Starts Google OAuth 2.0 Authorization Code flow.
  */
-router.get('/google', (req: Request, res: Response): void => {
+router.get('/google', (_req: Request, res: Response): void => {
   const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
 
@@ -344,6 +374,7 @@ router.get('/google/callback', async (req: Request, res: Response): Promise<void
     const profile = (await profileRes.json()) as {
       sub?: string;
       email?: string;
+      email_verified?: boolean;
       name?: string;
       picture?: string;
     };
@@ -353,7 +384,8 @@ router.get('/google/callback', async (req: Request, res: Response): Promise<void
       return;
     }
 
-    const normalizedEmail = profile.email?.trim().toLowerCase();
+    const normalizedEmail =
+      profile.email_verified === true ? profile.email?.trim().toLowerCase() : undefined;
     let user = await User.findOne({
       $or: [
         { googleId: profile.sub },
@@ -398,7 +430,7 @@ router.get('/google/callback', async (req: Request, res: Response): Promise<void
  * GET /api/auth/github
  * Starts GitHub OAuth flow.
  */
-router.get('/github', (req: Request, res: Response): void => {
+router.get('/github', (_req: Request, res: Response): void => {
   const clientId = process.env.GITHUB_CLIENT_ID?.trim();
   const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
 
@@ -507,23 +539,20 @@ router.get('/github/callback', async (req: Request, res: Response): Promise<void
       return;
     }
 
-    let primaryEmail = profile.email?.trim().toLowerCase() || undefined;
-    if (!primaryEmail) {
-      const emailsRes = await fetch('https://api.github.com/user/emails', {
-        headers: ghHeaders,
-      });
-      if (emailsRes.ok) {
-        const emails = (await emailsRes.json()) as Array<{
-          email: string;
-          primary: boolean;
-          verified: boolean;
-        }>;
-        const best =
-          emails.find((e) => e.primary && e.verified) ||
-          emails.find((e) => e.verified) ||
-          emails[0];
-        primaryEmail = best?.email?.trim().toLowerCase();
-      }
+    let primaryEmail: string | undefined;
+    const emailsRes = await fetch('https://api.github.com/user/emails', {
+      headers: ghHeaders,
+    });
+    if (emailsRes.ok) {
+      const emails = (await emailsRes.json()) as Array<{
+        email: string;
+        primary: boolean;
+        verified: boolean;
+      }>;
+      const best =
+        emails.find((e) => e.primary && e.verified) ||
+        emails.find((e) => e.verified);
+      primaryEmail = best?.email?.trim().toLowerCase();
     }
 
     const githubId = String(profile.id);

@@ -8,6 +8,7 @@ interface RateBucket {
 export interface RateLimitOptions {
   windowMs: number;
   max: number;
+  getMax?: () => number;
   message?: string;
 }
 
@@ -38,7 +39,8 @@ export function createRateLimiter(options: RateLimitOptions) {
       return;
     }
 
-    if (existing.count >= options.max) {
+    const effectiveMax = Math.max(1, options.getMax ? options.getMax() : options.max);
+    if (existing.count >= effectiveMax) {
       const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
       res.setHeader('Retry-After', String(retryAfterSec));
       res.status(429).json({

@@ -6,6 +6,8 @@ import { getAdapter } from '../domain/llmPort';
 import { cacheDel } from '../../util/redis';
 import { countTurnsTokens } from './tokenCounter';
 import { requireEnv, requireNumberEnv } from '../../util/env';
+import { adminTelemetry } from './adminTelemetry';
+import { getRuntimeConfig } from './runtimeConfig';
 
 export interface CompactionOptions {
   force?: boolean; // Set true when the user clicks "Compact Now" manually
@@ -38,11 +40,18 @@ export async function maybeRunCompaction(
 ): Promise<CompactionResult> {
   const idStr = sessionId.toString();
 
+  if (!options.force && !getRuntimeConfig().features.autoCompactionEnabled) {
+    return { compacted: false, reason: 'Auto-compaction is disabled by runtime config.' };
+  }
+
   if (activeCompactions.has(idStr)) {
     return { compacted: false, reason: 'Compaction already in progress for this session.' };
   }
 
   activeCompactions.add(idStr);
+  adminTelemetry.recordCompactorStart();
+  let compactionSucceeded = false;
+  let compactionErrMsg: string | undefined;
 
   try {
     const session = await Session.findById(idStr);
@@ -132,19 +141,22 @@ export async function maybeRunCompaction(
       `[Pithra Lane 2] Compacted session ${idStr} up to turn #${newCheckpointIndex} (freed ${tailTokens} tail tokens)`
     );
 
+    compactionSucceeded = true;
     return {
       compacted: true,
       workingMemory: updatedMemory,
       checkpointIndex: newCheckpointIndex,
     };
   } catch (err) {
+    compactionErrMsg = err instanceof Error ? err.message : 'Unknown compaction error';
     console.error(`[Pithra Lane 2] Compaction failed for session ${idStr}:`, err);
     return {
       compacted: false,
-      reason: err instanceof Error ? err.message : 'Unknown compaction error',
+      reason: compactionErrMsg,
     };
   } finally {
     // Always release the session lock
     activeCompactions.delete(idStr);
+    adminTelemetry.recordCompactorFinish(compactionSucceeded || !compactionErrMsg, compactionErrMsg);
   }
 }

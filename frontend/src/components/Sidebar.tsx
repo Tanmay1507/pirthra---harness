@@ -15,6 +15,7 @@ import {
   Plus,
   Search,
   Settings,
+  Shield,
   Sun,
   Trash2,
   Wrench,
@@ -160,6 +161,7 @@ interface SidebarProps {
   onOpenConnectModal: () => void;
   onOpenMcpModal: () => void;
   onOpenMemoryModal?: () => void;
+  onOpenAdmin?: () => void;
   folderName?: string | null;
   folderFiles?: string[];
   attachedFiles?: string[];
@@ -186,6 +188,7 @@ export function Sidebar({
   onOpenConnectModal,
   onOpenMcpModal,
   onOpenMemoryModal,
+  onOpenAdmin,
   folderName,
   folderFiles = [],
   attachedFiles = [],
@@ -706,6 +709,22 @@ export function Sidebar({
                     >
                       <Brain className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                       <span>Thread Memory</span>
+                    </button>
+                  )}
+
+                  {user.role === 'admin' && onOpenAdmin && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsSettingsOpen(false);
+                        onCloseMobile?.();
+                        onOpenAdmin();
+                      }}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-emerald-700 hover:bg-emerald-50 dark:text-emerald-300 dark:hover:bg-emerald-500/15 transition-colors cursor-pointer"
+                    >
+                      <Shield className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Admin Console</span>
                     </button>
                   )}
 

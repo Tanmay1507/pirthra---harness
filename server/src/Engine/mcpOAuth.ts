@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { decryptSecret, encryptSecret, maskSecret } from '../../util/crypto';
-import { isSafePublicUrl } from './webFetcher';
+import { isSafePublicUrl, safePublicFetch } from './webFetcher';
 
 const OAUTH_TIMEOUT_MS = 10_000;
 const PENDING_TTL_MS = 10 * 60 * 1000;
@@ -73,10 +73,7 @@ export function parseWwwAuthenticateResourceMetadata(header: string | null): str
 }
 
 async function fetchPublicJson<T>(url: string): Promise<T> {
-  if (!isSafePublicUrl(url)) {
-    throw new Error(`Unsafe or invalid OAuth metadata URL: ${url}`);
-  }
-  const res = await fetch(url, {
+  const res = await safePublicFetch(url, {
     method: 'GET',
     signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
     headers: { Accept: 'application/json' },
@@ -192,7 +189,7 @@ export async function registerOAuthClient(
     throw new Error('Unsafe OAuth registration endpoint.');
   }
 
-  const res = await fetch(registrationEndpoint, {
+  const res = await safePublicFetch(registrationEndpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
     headers: {
@@ -284,7 +281,7 @@ export async function exchangeMcpOAuthCode(params: {
     body.set('resource', params.resource);
   }
 
-  const res = await fetch(params.tokenEndpoint, {
+  const res = await safePublicFetch(params.tokenEndpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
     headers: {
@@ -328,7 +325,7 @@ export async function refreshMcpAccessToken(params: {
     body.set('client_secret', decryptSecret(params.encryptedClientSecret));
   }
 
-  const res = await fetch(params.tokenEndpoint, {
+  const res = await safePublicFetch(params.tokenEndpoint, {
     method: 'POST',
     signal: AbortSignal.timeout(OAUTH_TIMEOUT_MS),
     headers: {

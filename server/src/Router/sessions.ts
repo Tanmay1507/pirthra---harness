@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { Types } from 'mongoose';
-import { ProviderId, WorkingMemory } from '../../shared/types';
+import { ActiveEntity, ProviderId, WorkingMemory } from '../../shared/types';
 import { Session } from '../DB/Session';
 import { Turn } from '../DB/turn';
 import { Artifact } from '../DB/Artifact';
@@ -34,6 +34,34 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
   }
 });
 
+const ALLOWED_PROVIDERS = new Set<ProviderId>(['gemini', 'openrouter']);
+
+function sanitizeStringArray(val: unknown, maxItems = 50, maxLen = 300): string[] | undefined {
+  if (!Array.isArray(val)) return undefined;
+  return val
+    .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    .slice(0, maxItems)
+    .map((s) => s.trim().slice(0, maxLen));
+}
+
+function sanitizeActiveEntities(val: unknown, maxItems = 50): ActiveEntity[] | undefined {
+  if (!Array.isArray(val)) return undefined;
+  return val
+    .filter(
+      (item): item is ActiveEntity =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as ActiveEntity).name === 'string' &&
+        typeof (item as ActiveEntity).summary === 'string'
+    )
+    .slice(0, maxItems)
+    .map((item) => ({
+      name: item.name.trim().slice(0, 120),
+      summary: item.summary.trim().slice(0, 500),
+    }))
+    .filter((item) => item.name.length > 0);
+}
+
 /**
  * POST /api/sessions
  * Creates a new conversation session with optional initial model or goal.
@@ -52,14 +80,27 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       goal?: string;
     };
 
+    if (!ALLOWED_PROVIDERS.has(provider)) {
+      res.status(400).json({ error: 'Invalid provider.' });
+      return;
+    }
+    if (typeof model !== 'string' || !model.trim() || model.length > 128) {
+      res.status(400).json({ error: 'Invalid model identifier.' });
+      return;
+    }
+    if (typeof goal !== 'string' || goal.length > 2000) {
+      res.status(400).json({ error: 'Goal must be a string <= 2000 chars.' });
+      return;
+    }
+
     const userId = new Types.ObjectId(req.user!.id);
     const session = await Session.create({
       userId,
-      title: title?.trim() || 'New Pithra Session',
+      title: (typeof title === 'string' ? title.trim().slice(0, 120) : '') || 'New Pithra Session',
       activeProvider: provider,
-      activeModel: model,
+      activeModel: model.trim(),
       workingMemory: {
-        goal,
+        goal: goal.trim(),
         decisions: [],
         constraints: [],
         activeEntities: [],
@@ -138,19 +179,38 @@ router.patch('/:id/memory', async (req: Request<{id: string}>, res: Response): P
       return;
     }
 
-    if (workingMemory) {
+    if (workingMemory && typeof workingMemory === 'object') {
+      const decisions = sanitizeStringArray(workingMemory.decisions);
+      const constraints = sanitizeStringArray(workingMemory.constraints);
+      const activeEntities = sanitizeActiveEntities(workingMemory.activeEntities);
       session.workingMemory = {
-        goal: workingMemory.goal ?? session.workingMemory.goal,
-        decisions: workingMemory.decisions ?? session.workingMemory.decisions,
-        constraints: workingMemory.constraints ?? session.workingMemory.constraints,
-        activeEntities:
-          workingMemory.activeEntities ?? session.workingMemory.activeEntities,
+        goal:
+          typeof workingMemory.goal === 'string'
+            ? workingMemory.goal.slice(0, 2000)
+            : session.workingMemory.goal,
+        decisions: decisions ?? session.workingMemory.decisions,
+        constraints: constraints ?? session.workingMemory.constraints,
+        activeEntities: activeEntities ?? session.workingMemory.activeEntities,
       };
     }
 
-    if (activeProvider) session.activeProvider = activeProvider;
-    if (activeModel) session.activeModel = activeModel;
-    if (title?.trim()) session.title = title.trim();
+    if (activeProvider !== undefined) {
+      if (!ALLOWED_PROVIDERS.has(activeProvider)) {
+        res.status(400).json({ error: 'Invalid provider.' });
+        return;
+      }
+      session.activeProvider = activeProvider;
+    }
+    if (activeModel !== undefined) {
+      if (typeof activeModel !== 'string' || !activeModel.trim() || activeModel.length > 128) {
+        res.status(400).json({ error: 'Invalid model identifier.' });
+        return;
+      }
+      session.activeModel = activeModel.trim();
+    }
+    if (typeof title === 'string' && title.trim()) {
+      session.title = title.trim().slice(0, 120);
+    }
 
     await session.save();
     await cacheDel(`sessions:user:${req.user!.id}`, `session:${req.user!.id}:${id}`);

@@ -19,8 +19,10 @@ import {
   registerOAuthClient,
   savePendingMcpOAuthState,
 } from '../Engine/mcpOAuth';
-import { executeSandboxedCode, SandboxFile } from '../Engine/sandboxRunner';
-import { isSafePublicUrl } from '../Engine/webFetcher';
+import { executeSandboxedCode } from '../Engine/sandboxRunner';
+import type { SandboxFile } from '../Engine/sandboxRunner';
+import { getRuntimeConfig } from '../Engine/runtimeConfig';
+import { assertSafePublicUrlWithDns, isSafePublicUrl } from '../Engine/webFetcher';
 import { parseCookieHeader } from '../middleware/auth';
 
 const MCP_OAUTH_STATE_COOKIE = 'pithra_mcp_oauth_state';
@@ -88,23 +90,77 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
   });
 });
 
+const ALLOWED_SANDBOX_LANGUAGES = new Set(['javascript', 'js', 'typescript', 'ts', 'python', 'py']);
+const ALLOWED_CHECK_KINDS = new Set(['syntax', 'typecheck', 'lint', 'test', 'all']);
+const MAX_SANDBOX_FILES = 20;
+const MAX_SANDBOX_FILE_CHARS = 100_000;
+const MAX_SANDBOX_TOTAL_CHARS = 512_000;
+
+function validateSandboxFiles(rawFiles: unknown): { ok: true; files: SandboxFile[] } | { ok: false; error: string } {
+  if (rawFiles === undefined) return { ok: true, files: [] };
+  if (!Array.isArray(rawFiles)) return { ok: false, error: 'files must be an array.' };
+  if (rawFiles.length > MAX_SANDBOX_FILES) {
+    return { ok: false, error: `Too many files (max ${MAX_SANDBOX_FILES}).` };
+  }
+  let totalChars = 0;
+  const files: SandboxFile[] = [];
+  for (const item of rawFiles) {
+    if (!item || typeof item !== 'object') {
+      return { ok: false, error: 'Each file must be an object with path and content.' };
+    }
+    const { path: filePath, content } = item as { path?: unknown; content?: unknown };
+    if (typeof filePath !== 'string' || !filePath.trim() || filePath.length > 260) {
+      return { ok: false, error: 'Each file must have a valid path (1-260 chars).' };
+    }
+    if (typeof content !== 'string' || content.length > MAX_SANDBOX_FILE_CHARS) {
+      return { ok: false, error: `File "${filePath}" exceeds max size (${MAX_SANDBOX_FILE_CHARS} chars).` };
+    }
+    totalChars += content.length;
+    if (totalChars > MAX_SANDBOX_TOTAL_CHARS) {
+      return { ok: false, error: `Total sandbox payload exceeds ${MAX_SANDBOX_TOTAL_CHARS} chars.` };
+    }
+    files.push({ path: filePath, content });
+  }
+  return { ok: true, files };
+}
+
 /**
  * POST /api/tools/sandbox
  * Executes code in an isolated temporary sandbox.
  */
 router.post('/sandbox', async (req: Request, res: Response): Promise<void> => {
-  const { language, code, files } = req.body as {
-    language?: string;
-    code?: string;
-    files?: SandboxFile[];
-  };
-
-  if (!language || !code) {
-    res.status(400).json({ error: 'language and code are required.' });
+  const runtimeCfg = getRuntimeConfig();
+  if (runtimeCfg.maintenanceMode && req.userRecord?.role !== 'admin') {
+    res.status(503).json({ error: runtimeCfg.maintenanceBanner || 'Service is undergoing maintenance.' });
+    return;
+  }
+  if (!runtimeCfg.features.sandboxEnabled) {
+    res.status(403).json({ error: 'Sandbox execution is currently disabled by an administrator.' });
     return;
   }
 
-  const result = await executeSandboxedCode(language, code, Array.isArray(files) ? files : []);
+  const { language, code, files } = req.body as {
+    language?: string;
+    code?: string;
+    files?: unknown;
+  };
+
+  if (typeof language !== 'string' || !ALLOWED_SANDBOX_LANGUAGES.has(language.toLowerCase())) {
+    res.status(400).json({ error: 'Unsupported sandbox language.' });
+    return;
+  }
+  if (typeof code !== 'string' || !code.trim() || code.length > MAX_SANDBOX_FILE_CHARS) {
+    res.status(400).json({ error: `code is required and must be <= ${MAX_SANDBOX_FILE_CHARS} chars.` });
+    return;
+  }
+
+  const validatedFiles = validateSandboxFiles(files);
+  if (!validatedFiles.ok) {
+    res.status(400).json({ error: validatedFiles.error });
+    return;
+  }
+
+  const result = await executeSandboxedCode(language, code, validatedFiles.files);
   res.json(result);
 });
 
@@ -113,17 +169,32 @@ router.post('/sandbox', async (req: Request, res: Response): Promise<void> => {
  * Runs automated syntax, typecheck, lint, and test checks in an isolated sandbox.
  */
 router.post('/checks', async (req: Request, res: Response): Promise<void> => {
-  const { files, kind } = req.body as {
-    files?: SandboxFile[];
-    kind?: CheckKind;
-  };
-
-  if (!Array.isArray(files) || files.length === 0) {
-    res.status(400).json({ error: 'A non-empty files array is required.' });
+  const runtimeCfg = getRuntimeConfig();
+  if (runtimeCfg.maintenanceMode && req.userRecord?.role !== 'admin') {
+    res.status(503).json({ error: runtimeCfg.maintenanceBanner || 'Service is undergoing maintenance.' });
+    return;
+  }
+  if (!runtimeCfg.features.sandboxEnabled) {
+    res.status(403).json({ error: 'Automated sandbox checks are currently disabled by an administrator.' });
     return;
   }
 
-  const result = await runAutomatedChecks(files, kind ?? 'all');
+  const { files, kind } = req.body as {
+    files?: unknown;
+    kind?: CheckKind;
+  };
+
+  const validatedFiles = validateSandboxFiles(files);
+  if (!validatedFiles.ok || validatedFiles.files.length === 0) {
+    res.status(400).json({ error: validatedFiles.ok ? 'A non-empty files array is required.' : validatedFiles.error });
+    return;
+  }
+  if (kind !== undefined && (typeof kind !== 'string' || !ALLOWED_CHECK_KINDS.has(kind))) {
+    res.status(400).json({ error: 'Invalid check kind.' });
+    return;
+  }
+
+  const result = await runAutomatedChecks(validatedFiles.files, kind ?? 'all');
   res.json(result);
 });
 
@@ -132,13 +203,18 @@ router.post('/checks', async (req: Request, res: Response): Promise<void> => {
  * Invokes a configured MCP server tool.
  */
 router.post('/mcp/call', async (req: Request, res: Response): Promise<void> => {
+  if (!getRuntimeConfig().features.mcpEnabled) {
+    res.status(403).json({ ok: false, error: 'MCP tools are currently disabled by an administrator.' });
+    return;
+  }
+
   const { server, tool, args } = req.body as {
     server?: string;
     tool?: string;
     args?: Record<string, unknown>;
   };
 
-  if (!server || !tool) {
+  if (typeof server !== 'string' || !server.trim() || typeof tool !== 'string' || !tool.trim()) {
     res.status(400).json({ error: 'server and tool are required.' });
     return;
   }
@@ -190,8 +266,19 @@ router.post('/mcp/servers', async (req: Request, res: Response): Promise<void> =
     return;
   }
 
+  if (!getRuntimeConfig().features.mcpEnabled) {
+    res.status(403).json({ error: 'MCP servers are currently disabled by an administrator.' });
+    return;
+  }
+
   if (!cleanUrl || !isSafePublicUrl(cleanUrl)) {
     res.status(400).json({ error: 'A valid public http:// or https:// MCP server URL is required.' });
+    return;
+  }
+  try {
+    await assertSafePublicUrlWithDns(cleanUrl);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Blocked unsafe MCP server URL.' });
     return;
   }
 
@@ -296,8 +383,19 @@ router.post('/mcp/oauth/start', async (req: Request, res: Response): Promise<voi
     res.status(400).json({ error: 'Server name must be 2–32 characters (letters, numbers, - or _).' });
     return;
   }
+  if (!getRuntimeConfig().features.mcpEnabled) {
+    res.status(403).json({ error: 'MCP OAuth is currently disabled by an administrator.' });
+    return;
+  }
+
   if (!cleanUrl || !isSafePublicUrl(cleanUrl)) {
     res.status(400).json({ error: 'A valid public http:// or https:// MCP server URL is required.' });
+    return;
+  }
+  try {
+    await assertSafePublicUrlWithDns(cleanUrl);
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Blocked unsafe MCP server URL.' });
     return;
   }
 

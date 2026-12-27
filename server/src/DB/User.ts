@@ -16,11 +16,29 @@ export interface IUserMcpServer {
   createdAt: Date;
 }
 
+export type UserRole = 'user' | 'admin';
+export type UserStatus = 'active' | 'suspended';
+export type PlanTier = 'free' | 'pro' | 'enterprise';
+export type StripeSubscriptionStatus = 'none' | 'active' | 'past_due' | 'canceled' | 'trialing';
+
+export interface IUserPlan {
+  tier: PlanTier;
+  tokenQuotaMonthly?: number;
+  requestQuotaDaily?: number;
+  stripeCustomerId?: string;
+  stripeSubscriptionStatus: StripeSubscriptionStatus;
+}
+
 export interface IUser {
   _id: Types.ObjectId;
   email?: string;
   name: string;
   avatarUrl?: string;
+  role: UserRole;
+  status: UserStatus;
+  lastActiveAt?: Date;
+  tokenRevokedAfter?: Date;
+  plan?: IUserPlan;
   passwordHash?: string;
   googleId?: string;
   githubId?: string;
@@ -105,6 +123,40 @@ const UserSchema = new Schema<IUser>(
     mcpServers: {
       type: [UserMcpServerSchema],
       default: [],
+    },
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+      index: true,
+    },
+    status: {
+      type: String,
+      enum: ['active', 'suspended'],
+      default: 'active',
+      index: true,
+    },
+    lastActiveAt: {
+      type: Date,
+      index: true,
+    },
+    tokenRevokedAfter: {
+      type: Date,
+    },
+    plan: {
+      tier: {
+        type: String,
+        enum: ['free', 'pro', 'enterprise'],
+        default: 'free',
+      },
+      tokenQuotaMonthly: { type: Number },
+      requestQuotaDaily: { type: Number },
+      stripeCustomerId: { type: String },
+      stripeSubscriptionStatus: {
+        type: String,
+        enum: ['none', 'active', 'past_due', 'canceled', 'trialing'],
+        default: 'none',
+      },
     },
   },
   { timestamps: true }

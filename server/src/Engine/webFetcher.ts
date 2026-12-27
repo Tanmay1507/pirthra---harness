@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import dns from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { cacheGetJson, cacheSetJson } from '../../util/redis';
 
@@ -22,6 +23,65 @@ const MAX_PAGE_CHARS = 16_000;
 const MAX_SEARCH_RESULTS = 5;
 
 const YOUTUBE_HOST_RE = /^(?:www\.|m\.)?(?:youtube\.com|youtu\.be)$/i;
+
+/**
+ * Checks whether an IPv4 or IPv6 literal is a public, routable address.
+ */
+export function isSafePublicIp(ip: string): boolean {
+  const normalized = ip.toLowerCase().replace(/^\[|\]$/g, '');
+  const ipVersion = isIP(normalized);
+
+  if (ipVersion === 4) {
+    const parts = normalized.split('.').map(Number);
+    const [a, b] = parts;
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  if (ipVersion === 6) {
+    if (normalized.startsWith('::ffff:')) {
+      const suffix = normalized.slice(7);
+      if (isIP(suffix) === 4) {
+        return isSafePublicIp(suffix);
+      }
+      const hexParts = suffix.split(':');
+      if (hexParts.length === 2) {
+        const hi = parseInt(hexParts[0], 16);
+        const lo = parseInt(hexParts[1], 16);
+        if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+          const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+          return isSafePublicIp(ipv4);
+        }
+      }
+      return false;
+    }
+
+    if (
+      normalized === '::1' ||
+      normalized === '::' ||
+      normalized.startsWith('fc') ||
+      normalized.startsWith('fd') ||
+      normalized.startsWith('fe80') ||
+      normalized.startsWith('ff')
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  return false;
+}
 
 /**
  * Checks whether a URL is a public http/https URL and blocks private/loopback targets (SSRF protection).
@@ -50,38 +110,70 @@ export function isSafePublicUrl(rawUrl: string): boolean {
     return false;
   }
 
-  const ipVersion = isIP(host);
-  if (ipVersion === 4) {
-    const parts = host.split('.').map(Number);
-    const [a, b] = parts;
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 100 && b >= 64 && b <= 127) ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168)
-    ) {
-      return false;
-    }
-  } else if (ipVersion === 6) {
-    const mappedV4 = host.startsWith('::ffff:') ? host.slice(7) : '';
-    if (mappedV4 && isIP(mappedV4) === 4) {
-      return isSafePublicUrl(`${parsed.protocol}//${mappedV4}`);
-    }
-    if (
-      host === '::1' ||
-      host === '::' ||
-      host.startsWith('fc') ||
-      host.startsWith('fd') ||
-      host.startsWith('fe80')
-    ) {
-      return false;
-    }
+  if (isIP(host) !== 0) {
+    return isSafePublicIp(host);
   }
 
   return true;
+}
+
+/**
+ * Validates a URL syntactically and verifies via DNS that it does not resolve to private/internal IPs.
+ */
+export async function assertSafePublicUrlWithDns(rawUrl: string): Promise<URL> {
+  if (!isSafePublicUrl(rawUrl)) {
+    throw new Error('Blocked unsafe or non-public URL.');
+  }
+
+  const parsed = new URL(rawUrl);
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+
+  if (isIP(host) === 0) {
+    let records: Array<{ address: string }>;
+    try {
+      records = await dns.lookup(host, { all: true });
+    } catch {
+      throw new Error(`Unable to resolve hostname: ${host}`);
+    }
+    if (!records.length || records.some((r) => !isSafePublicIp(r.address))) {
+      throw new Error('Blocked URL resolving to a private or non-public IP address.');
+    }
+  }
+
+  return parsed;
+}
+
+/**
+ * Fetches a public URL while preventing SSRF via DNS rebinding and HTTP redirects.
+ */
+export async function safePublicFetch(
+  rawUrl: string,
+  init: RequestInit = {},
+  maxRedirects = 5
+): Promise<Response> {
+  let currentUrl = rawUrl;
+  let currentInit: RequestInit = { ...init, redirect: 'manual' };
+
+  for (let hop = 0; hop <= maxRedirects; hop++) {
+    await assertSafePublicUrlWithDns(currentUrl);
+    const res = await fetch(currentUrl, currentInit);
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location) {
+        return res;
+      }
+      currentUrl = new URL(location, currentUrl).toString();
+      if (res.status === 303 || ((res.status === 301 || res.status === 302) && currentInit.method === 'POST')) {
+        currentInit = { ...currentInit, method: 'GET', body: undefined };
+      }
+      continue;
+    }
+
+    return res;
+  }
+
+  throw new Error('Too many redirects.');
 }
 
 /**
@@ -323,9 +415,8 @@ export async function fetchWebPageContext(url: string): Promise<WebPageContext> 
       return ghContext;
     }
 
-    const res = await fetch(url, {
+    const res = await safePublicFetch(url, {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      redirect: 'follow',
       headers: {
         'User-Agent':
           'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
@@ -333,10 +424,6 @@ export async function fetchWebPageContext(url: string): Promise<WebPageContext> 
         'Accept-Language': 'en-US,en;q=0.9',
       },
     });
-
-    if (!isSafePublicUrl(res.url || url)) {
-      return { url, error: 'Redirected to an unsafe or non-public URL.' };
-    }
 
     if (!res.ok) {
       return { url, error: `HTTP ${res.status} ${res.statusText}` };

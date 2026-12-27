@@ -5,7 +5,7 @@ import { Types } from 'mongoose';
 import { decryptSecret } from '../../util/crypto';
 import { IUserMcpServer, User } from '../DB/User';
 import { buildEncryptedOAuthFields, refreshMcpAccessToken } from './mcpOAuth';
-import { isSafePublicUrl } from './webFetcher';
+import { isSafePublicUrl, safePublicFetch } from './webFetcher';
 
 export class McpHttpError extends Error {
   public readonly status: number;
@@ -161,10 +161,9 @@ async function postHttpRpcFrame(
   headers: Record<string, string>,
   payload: Record<string, unknown>
 ): Promise<{ rpc: JsonRpcResponse | null; sessionId?: string }> {
-  const res = await fetch(url, {
+  const res = await safePublicFetch(url, {
     method: 'POST',
     signal: AbortSignal.timeout(MCP_TIMEOUT_MS),
-    redirect: 'follow',
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json, text/event-stream',
@@ -172,10 +171,6 @@ async function postHttpRpcFrame(
     },
     body: JSON.stringify(payload),
   });
-
-  if (res.url && !isSafePublicUrl(res.url)) {
-    throw new Error('Blocked unsafe MCP redirect target.');
-  }
 
   if (!res.ok) {
     throw new McpHttpError(res.status, res.headers.get('www-authenticate'));
