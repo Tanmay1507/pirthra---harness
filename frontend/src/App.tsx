@@ -241,6 +241,23 @@ export default function App() {
   const streamAbortRef = useRef<AbortController | null>(null);
   const loadAbortRef = useRef<AbortController | null>(null);
   const loadSeqRef = useRef(0);
+  const hasAutoPromptedKeysRef = useRef(false);
+
+  const maybePromptForKeys = useCallback((status?: AccountKeysStatus | null) => {
+    if (hasAutoPromptedKeysRef.current) return;
+    const local = getStoredKeys();
+    const hasAnyKey = Boolean(
+      local.openrouterKey.trim() ||
+        local.geminiKey.trim() ||
+        status?.hasOpenRouterKey ||
+        status?.hasGeminiKey
+    );
+    if (!hasAnyKey) {
+      hasAutoPromptedKeysRef.current = true;
+      setConnectModalTab('keys');
+      setIsConnectModalOpen(true);
+    }
+  }, []);
 
   const loadSessionById = useCallback(async (id: string) => {
     loadAbortRef.current?.abort();
@@ -348,8 +365,11 @@ export default function App() {
         setIsCheckingAuth(false);
         if (user) {
           void fetchAndMigrateAccountKeys()
-            .then(setAccountKeys)
-            .catch(() => undefined);
+            .then((status) => {
+              setAccountKeys(status);
+              maybePromptForKeys(status);
+            })
+            .catch(() => maybePromptForKeys(null));
           void fetchAvailableModels(getStoredKeys())
             .then(setDynamicModels)
             .catch(() => undefined);
@@ -832,8 +852,11 @@ export default function App() {
     setCurrentUser(user);
     setAuthError(null);
     void fetchAndMigrateAccountKeys()
-      .then(setAccountKeys)
-      .catch(() => undefined);
+      .then((status) => {
+        setAccountKeys(status);
+        maybePromptForKeys(status);
+      })
+      .catch(() => maybePromptForKeys(null));
     void fetchAvailableModels(getStoredKeys())
       .then(setDynamicModels)
       .catch(() => undefined);
@@ -880,6 +903,7 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           initialError={authError}
+          initialMode={showAuthPage ? 'signup' : 'signin'}
           onEmailAuth={handleEmailAuth}
           onGoogleAuth={startGoogleOAuth}
           onGitHubAuth={startGitHubOAuth}
@@ -1000,6 +1024,9 @@ export default function App() {
             onOpenConnectModal={() => {
               setConnectModalTab('keys');
               setIsConnectModalOpen(true);
+            }}
+            onSendStarterPrompt={(prompt) => {
+              void handleSend(prompt);
             }}
             onRegenerate={handleRegenerate}
             onEditMessage={(messageId, newContent) => {

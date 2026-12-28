@@ -33,9 +33,16 @@ interface ChatThreadProps {
   onOpenFolder?: () => void;
   hasConnectedKey?: boolean;
   onOpenConnectModal?: () => void;
+  onSendStarterPrompt?: (prompt: string) => void;
   onRegenerate?: () => void;
   onEditMessage?: (messageId: string, newContent: string) => void;
 }
+
+const STARTER_PROMPTS = [
+  'Explain how Pithra preserves context when switching models',
+  'Write a clean TypeScript debounce helper with tests',
+  'Compare tradeoffs between Gemini and Claude for code review',
+];
 
 const USER_PREVIEW_CHARS = 300;
 const USER_PREVIEW_LINES = 6;
@@ -222,6 +229,7 @@ export function ChatThread({
   onOpenFolder,
   hasConnectedKey = true,
   onOpenConnectModal,
+  onSendStarterPrompt,
   onRegenerate,
   onEditMessage,
 }: ChatThreadProps) {
@@ -256,6 +264,20 @@ export function ChatThread({
             ? 'Start a thread. Switch models anytime without losing context.'
             : 'Connect a Gemini or OpenRouter API key to start chatting.'}
         </p>
+        {hasConnectedKey && onSendStarterPrompt && (
+          <div className="mt-1 flex flex-wrap items-center justify-center gap-2 max-w-lg">
+            {STARTER_PROMPTS.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                onClick={() => onSendStarterPrompt(prompt)}
+                className="px-3 py-1.5 rounded-full border border-zinc-200 bg-zinc-50/80 hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900/70 dark:text-zinc-300 dark:hover:bg-emerald-500/10 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+              >
+                {prompt}
+              </button>
+            ))}
+          </div>
+        )}
         {!hasConnectedKey && onOpenConnectModal && (
           <button
             type="button"

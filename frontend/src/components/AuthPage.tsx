@@ -19,6 +19,7 @@ interface AuthPageProps {
   theme: Theme;
   onToggleTheme: () => void;
   initialError?: string | null;
+  initialMode?: 'signin' | 'signup';
   onEmailAuth?: (payload: {
     mode: 'signin' | 'signup';
     name?: string;
@@ -65,12 +66,13 @@ export function AuthPage({
   theme,
   onToggleTheme,
   initialError = null,
+  initialMode = 'signin',
   onEmailAuth,
   onGoogleAuth,
   onGitHubAuth,
   onBackToHome,
 }: AuthPageProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -220,6 +222,9 @@ export function AuthPage({
                 Instant Models
               </span>
             </button>
+            <p className="text-[11px] text-center text-zinc-500 dark:text-zinc-400">
+              Creates your Pithra account &amp; connects models in one step
+            </p>
 
             <div className="grid grid-cols-2 gap-2.5">
               <button

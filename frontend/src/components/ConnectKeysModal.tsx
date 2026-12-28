@@ -53,9 +53,7 @@ export function ConnectKeysModal({
 }: ConnectKeysModalProps) {
   const [activeTab, setActiveTab] = useState<'keys' | 'mcp'>(initialTab);
   const [keys, setKeys] = useState<StoredKeysState>(() => getStoredKeys());
-  const [showAdvanced, setShowAdvanced] = useState(
-    Boolean(keys.geminiKey || accountKeys?.hasGeminiKey)
-  );
+  const [showAdvanced, setShowAdvanced] = useState(true);
   const [geminiDraft, setGeminiDraft] = useState('');
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -215,8 +213,10 @@ export function ConnectKeysModal({
       const updated = await saveAccountKeys({ geminiKey: trimmed });
       setSyncMessage('Encrypted & saved to your account (works across browsers).');
       onKeysChanged(next, updated);
+      onClose();
     } catch {
       onKeysChanged(next);
+      onClose();
     }
   };
 
@@ -505,7 +505,16 @@ export function ConnectKeysModal({
               {showAdvanced && (
                 <div className="p-4 space-y-3 border-t border-zinc-200 dark:border-zinc-800">
                   <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                    Use your Google AI Studio key directly. Encrypted with AES-256-GCM in your account so it works across any browser or device.
+                    Use your Google AI Studio key directly. Encrypted with AES-256-GCM in your account so it works across any browser or device.{' '}
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-0.5 font-medium text-emerald-700 hover:underline dark:text-emerald-400"
+                    >
+                      Get a free key
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
                   </p>
 
                   {hasGemini ? (

@@ -167,7 +167,7 @@ export function LandingPage({
             </button>
 
             <a
-              href="https://github.com"
+              href="https://github.com/Tanmay1507/pirthra---harness"
               target="_blank"
               rel="noreferrer"
               className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
