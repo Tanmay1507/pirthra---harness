@@ -53,7 +53,7 @@ export function ConnectKeysModal({
 }: ConnectKeysModalProps) {
   const [activeTab, setActiveTab] = useState<'keys' | 'mcp'>(initialTab);
   const [keys, setKeys] = useState<StoredKeysState>(() => getStoredKeys());
-  const [showAdvanced, setShowAdvanced] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [geminiDraft, setGeminiDraft] = useState('');
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [isRedirecting, setIsRedirecting] = useState(false);
@@ -438,7 +438,7 @@ export function ConnectKeysModal({
                     OpenRouter (Recommended)
                   </h3>
                   <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
-                    One-click OAuth for Claude, GPT-4o, Gemini, and DeepSeek with optional spending limits.
+                    One-click OAuth with <span className="font-medium text-emerald-700 dark:text-emerald-300">:free models</span> (no credit card required), or use Claude, GPT-4o, Gemini, and DeepSeek with optional spending limits.
                   </p>
                 </div>
                 {hasOpenRouter && (

@@ -11,6 +11,7 @@ export interface DiscoveredModel {
   provider: 'gemini' | 'openrouter';
   label: string;
   contextLength?: number;
+  isFree?: boolean;
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -97,17 +98,28 @@ async function fetchOpenRouterModels(apiKey: string): Promise<DiscoveredModel[]>
         id?: string;
         name?: string;
         context_length?: number;
+        pricing?: {
+          prompt?: string;
+          completion?: string;
+        };
       }>;
     };
 
     const models = (data.data ?? [])
       .filter((m) => m.id && m.name)
-      .map((m) => ({
-        id: `openrouter:${m.id!}`,
-        provider: 'openrouter' as const,
-        label: m.name!,
-        contextLength: m.context_length,
-      }));
+      .map((m) => {
+        const isFree =
+          m.id!.endsWith(':free') ||
+          (m.pricing?.prompt === '0' && m.pricing?.completion === '0');
+        return {
+          id: `openrouter:${m.id!}`,
+          provider: 'openrouter' as const,
+          label: m.name!,
+          contextLength: m.context_length,
+          ...(isFree ? { isFree: true } : {}),
+        };
+      })
+      .sort((a, b) => Number(Boolean(b.isFree)) - Number(Boolean(a.isFree)));
 
     if (models.length > 0) {
       openrouterCache.set(apiKey, { models, expiresAt: Date.now() + CACHE_TTL_MS });

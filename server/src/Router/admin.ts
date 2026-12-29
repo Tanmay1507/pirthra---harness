@@ -7,6 +7,7 @@ import { Artifact } from '../DB/Artifact';
 import { AdminAuditLog } from '../DB/AdminAuditLog';
 import { adminTelemetry } from '../Engine/adminTelemetry';
 import { getRuntimeConfig, updateRuntimeConfig, UpdateRuntimeConfigInput } from '../Engine/runtimeConfig';
+import { sendBroadcastEmail } from '../Engine/emailService';
 import { isRedisReady } from '../../util/redis';
 
 const router = Router();
@@ -14,7 +15,7 @@ const router = Router();
 async function writeAuditLog(
   req: Request,
   action: string,
-  targetType: 'user' | 'storage' | 'config' | 'session',
+  targetType: 'user' | 'storage' | 'config' | 'session' | 'email',
   targetId?: string,
   details?: Record<string, unknown>
 ): Promise<void> {
@@ -846,6 +847,101 @@ router.get('/audit', async (_req: Request, res: Response): Promise<void> => {
   } catch (err) {
     console.error('[Pithra /api/admin/audit] Error:', err);
     res.status(500).json({ error: 'Failed to load audit log.' });
+  }
+});
+
+/**
+ * POST /api/admin/email/broadcast
+ * Sends a custom branded email to all active users (or a specific plan tier), or a test email to the admin.
+ */
+router.post('/email/broadcast', async (req: Request, res: Response): Promise<void> => {
+  const { subject, message, audience = 'all', testOnly = false } = req.body as {
+    subject?: string;
+    message?: string;
+    audience?: 'all' | 'free' | 'pro' | 'enterprise';
+    testOnly?: boolean;
+  };
+
+  const trimmedSubject = subject?.trim();
+  const trimmedMessage = message?.trim();
+  if (!trimmedSubject || trimmedSubject.length > 160) {
+    res.status(400).json({ error: 'Subject is required and must be under 160 characters.' });
+    return;
+  }
+  if (!trimmedMessage || trimmedMessage.length > 10000) {
+    res.status(400).json({ error: 'Message is required and must be under 10,000 characters.' });
+    return;
+  }
+  if (!['all', 'free', 'pro', 'enterprise'].includes(audience)) {
+    res.status(400).json({ error: 'Invalid audience filter.' });
+    return;
+  }
+
+  try {
+    if (testOnly) {
+      const adminEmail = req.userRecord?.email || req.user?.email;
+      const adminName = req.user?.name || adminEmail?.split('@')[0] || 'Admin';
+      if (!adminEmail) {
+        res.status(400).json({ error: 'Your admin account does not have an email address.' });
+        return;
+      }
+      const result = await sendBroadcastEmail(adminEmail, adminName, `[TEST] ${trimmedSubject}`, trimmedMessage);
+      if (!result.delivered) {
+        res.status(502).json({ error: result.error || 'Failed to deliver test email.' });
+        return;
+      }
+      res.json({ sent: 1, failed: 0, total: 1, testOnly: true, provider: result.provider });
+      return;
+    }
+
+    const query: Record<string, unknown> = {
+      status: { $ne: 'suspended' },
+      email: { $exists: true, $nin: [null, ''] },
+    };
+    if (audience !== 'all') {
+      query['plan.tier'] = audience;
+    }
+
+    const recipients = await User.find(query).select('email name').lean();
+    const validRecipients = recipients.filter(
+      (u) => typeof u.email === 'string' && u.email.includes('@')
+    );
+
+    let sent = 0;
+    let failed = 0;
+    let provider: string | undefined;
+    const BATCH_SIZE = 5;
+
+    for (let i = 0; i < validRecipients.length; i += BATCH_SIZE) {
+      const batch = validRecipients.slice(i, i + BATCH_SIZE);
+      const results = await Promise.all(
+        batch.map((u) => sendBroadcastEmail(u.email!, u.name || 'there', trimmedSubject, trimmedMessage))
+      );
+      for (const r of results) {
+        provider = provider || r.provider;
+        if (r.delivered) sent++;
+        else failed++;
+      }
+    }
+
+    await writeAuditLog(req, 'email.broadcast', 'email', audience, {
+      subject: trimmedSubject,
+      audience,
+      total: validRecipients.length,
+      sent,
+      failed,
+    });
+
+    res.json({
+      sent,
+      failed,
+      total: validRecipients.length,
+      testOnly: false,
+      provider,
+    });
+  } catch (err) {
+    console.error('[Pithra /api/admin/email/broadcast] Error:', err);
+    res.status(500).json({ error: 'Failed to send broadcast email.' });
   }
 });
 

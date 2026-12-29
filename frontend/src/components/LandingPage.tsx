@@ -1,13 +1,5 @@
 import { useState } from 'react';
-import {
-  ArrowRight,
-  Box,
-  Check,
-  GitCompareArrows,
-  Moon,
-  Network,
-  Sun,
-} from 'lucide-react';
+import { ArrowRight, Check, Moon, Sun, X } from 'lucide-react';
 import { PithraLogo } from './PithraLogo';
 import type { Theme } from '../hooks/useTheme';
 
@@ -15,92 +7,67 @@ interface LandingPageProps {
   theme: Theme;
   onToggleTheme: () => void;
   onOpenHarness: () => void;
+  onOpenTerms?: () => void;
 }
 
-type TraceTabId = 'gemini' | 'openrouter';
+type PreviewModelId = 'gemini' | 'claude' | 'gpt4o';
 
-interface TraceTabConfig {
-  id: TraceTabId;
-  label: string;
-  netPayload: string;
-  cacheHit: string;
-  latency: string;
-  headerComment: string;
-  lines: Array<{
-    time: string;
-    title: string;
-    details: string[];
-  }>;
-  footerLeft: string;
-  footerRight: string;
+interface PreviewModelState {
+  id: PreviewModelId;
+  pillLabel: string;
+  providerTag: string;
+  sentTokens: string;
+  rawTokens: string;
+  savingsPct: string;
+  cacheStatus: string;
+  replySummary: string;
+  diffPath: string;
+  diffRemoved: string;
+  diffAdded: string;
 }
 
-const TRACE_TABS: Record<TraceTabId, TraceTabConfig> = {
+const PREVIEW_MODELS: Record<PreviewModelId, PreviewModelState> = {
   gemini: {
     id: 'gemini',
-    label: 'gemini-2.5-pro',
-    netPayload: '-65%',
-    cacheHit: '94.2%',
-    latency: '112ms',
-    headerComment: '// THREAD HANDOVER // artifact_offloader',
-    lines: [
-      {
-        time: '01:14:02',
-        title: 'POST /v1/chat/completions (Turn 01)',
-        details: [
-          'target: google/gemini-2.5-pro',
-          'state: canonical IR offloaded -> artifact #409 (-1,840 tokens)',
-        ],
-      },
-      {
-        time: '01:14:08',
-        title: 'SWAP initiated: route to openrouter/claude-3.7',
-        details: ['status: context preserved via edge canonical IR'],
-      },
-      {
-        time: '01:14:09',
-        title: 'POST /v1/chat/completions (Turn 02)',
-        details: [
-          'result: 200 OK | prefix cached [0ms rehydration delay]',
-          'payload: 14,752 / 42,150 raw tokens (65% net reduction)',
-        ],
-      },
-    ],
-    footerLeft: 'Pithra Edge Proxy v1.4.0',
-    footerRight: 'Regional canonical IR store',
+    pillLabel: 'Gemini 2.5 Pro',
+    providerTag: 'google/gemini-2.5-pro',
+    sentTokens: '14,752',
+    rawTokens: '42,150',
+    savingsPct: '-65%',
+    cacheStatus: 'Prefix cached • 0ms handover',
+    replySummary:
+      'Mapped session compaction boundaries across 18 turns. Ready to patch sessions.ts without re-sending file history.',
+    diffPath: 'server/src/Router/sessions.ts',
+    diffRemoved: '- const rawHistory = await loadAllTurns(id);',
+    diffAdded: '+ const ir = await loadCanonicalContext(id);',
   },
-  openrouter: {
-    id: 'openrouter',
-    label: 'openrouter / claude-3.7',
-    netPayload: '-68%',
-    cacheHit: '96.1%',
-    latency: '98ms',
-    headerComment: '// CACHE-SAFE ASSEMBLER // hexagonal_adapter',
-    lines: [
-      {
-        time: '01:14:12',
-        title: 'POST /v1/chat/completions (Turn 03)',
-        details: [
-          'target: openrouter/anthropic/claude-3.7-sonnet',
-          'state: prefix aligned across provider boundary (0 rewrites)',
-        ],
-      },
-      {
-        time: '01:14:15',
-        title: 'COMPACTION triggered: turns 1..6 -> summary IR #12',
-        details: ['status: 9,420 raw tokens condensed to 1,180 canonical tokens'],
-      },
-      {
-        time: '01:14:16',
-        title: 'STREAM 200 OK (Turn 03 complete)',
-        details: [
-          'result: cache hit verified | 0ms rehydration delay',
-          'payload: 13,490 / 42,150 raw tokens (68% net reduction)',
-        ],
-      },
-    ],
-    footerLeft: 'Pithra Edge Proxy v1.4.0',
-    footerRight: 'Hexagonal transport active',
+  claude: {
+    id: 'claude',
+    pillLabel: 'Claude 3.7 Sonnet',
+    providerTag: 'openrouter/claude-3.7-sonnet',
+    sentTokens: '13,490',
+    rawTokens: '42,150',
+    savingsPct: '-68%',
+    cacheStatus: 'Context preserved • 0ms handover',
+    replySummary:
+      'Picked up mid-thread from Gemini. Guarding rewindSession against stale turn indices while keeping your working memory pinned.',
+    diffPath: 'server/src/Router/sessions.ts',
+    diffRemoved: '- if (turnIndex < 0) return next();',
+    diffAdded: '+ if (!Number.isInteger(turnIndex) || turnIndex < 1) return res.status(400).end();',
+  },
+  gpt4o: {
+    id: 'gpt4o',
+    pillLabel: 'GPT-4o',
+    providerTag: 'openrouter/openai/gpt-4o',
+    sentTokens: '14,120',
+    rawTokens: '42,150',
+    savingsPct: '-66%',
+    cacheStatus: 'Prefix aligned • 0ms handover',
+    replySummary:
+      'Verified edge cases across both Gemini and Claude edits. Compaction checkpoint #12 keeps all constraints intact.',
+    diffPath: 'server/src/Engine/tokenCounter.ts',
+    diffRemoved: '- return tokens.length;',
+    diffAdded: '+ return Math.max(0, tokens.length - cachedPrefixCount);',
   },
 };
 
@@ -108,15 +75,32 @@ export function LandingPage({
   theme,
   onToggleTheme,
   onOpenHarness,
+  onOpenTerms,
 }: LandingPageProps) {
-  const [activeTab, setActiveTab] = useState<TraceTabId>('gemini');
-  const currentTrace = TRACE_TABS[activeTab];
+  const [activeModel, setActiveModel] = useState<PreviewModelId>('claude');
+  const [tilt, setTilt] = useState({ rx: 0, ry: 0, active: false });
+  const current = PREVIEW_MODELS[activeModel];
+
+  const handlePreviewMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    setTilt({
+      rx: Number((-y * 8).toFixed(2)),
+      ry: Number((x * 10).toFixed(2)),
+      active: true,
+    });
+  };
+
+  const handlePreviewMouseLeave = () => {
+    setTilt({ rx: 0, ry: 0, active: false });
+  };
 
   return (
-    <div className="min-h-screen bg-white text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 flex flex-col transition-colors">
+    <div className="min-h-screen bg-white text-zinc-900 dark:bg-[#09090b] dark:text-zinc-100 flex flex-col transition-colors">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-[#09090b]/90 backdrop-blur-md">
+        <div className="w-full px-4 sm:px-8 lg:px-14 xl:px-20 h-16 flex items-center justify-between gap-4">
           <a
             href="#top"
             className="flex items-center gap-2.5 text-zinc-900 dark:text-zinc-100 shrink-0"
@@ -130,22 +114,16 @@ export function LandingPage({
             className="hidden md:flex items-center gap-8 text-sm text-zinc-600 dark:text-zinc-400"
           >
             <a
-              href="#architecture"
+              href="#product"
               className="hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
             >
-              Architecture
+              Product
             </a>
             <a
-              href="#benchmarks"
+              href="#savings"
               className="hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
             >
-              Benchmarks
-            </a>
-            <a
-              href="#documentation"
-              className="hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
-            >
-              Documentation
+              Savings
             </a>
             <a
               href="#pricing"
@@ -159,7 +137,7 @@ export function LandingPage({
             <button
               type="button"
               onClick={onToggleTheme}
-              className="p-2 rounded-lg border border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-900 transition-colors"
+              className="p-2 rounded-md border border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 dark:border-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
               title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             >
@@ -170,7 +148,7 @@ export function LandingPage({
               href="https://github.com/Tanmay1507/pirthra---harness"
               target="_blank"
               rel="noreferrer"
-              className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
+              className="hidden sm:inline-flex items-center px-3.5 py-2 rounded-md border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
             >
               GitHub
             </a>
@@ -178,7 +156,7 @@ export function LandingPage({
             <button
               type="button"
               onClick={onOpenHarness}
-              className="inline-flex items-center px-4 py-2 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 text-sm font-medium transition-colors cursor-pointer"
+              className="inline-flex items-center px-4 py-2 rounded-md bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 text-sm font-medium transition-colors cursor-pointer"
             >
               Open Harness
             </button>
@@ -188,414 +166,491 @@ export function LandingPage({
 
       <main id="top" className="flex-1">
         {/* Hero Section */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-14 pb-16 lg:pt-20 lg:pb-20">
+        <section className="w-full px-4 sm:px-8 lg:px-14 xl:px-20 pt-14 pb-16 lg:pt-20 lg:pb-24">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left Copy */}
-            <div className="lg:col-span-6 space-y-6">
-              <p className="text-xs font-mono font-semibold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
-                Enterprise Developer Infrastructure
-              </p>
-
+            <div className="lg:col-span-5 space-y-6">
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-zinc-900 dark:text-zinc-50 leading-[1.08]">
-                Lossless model switching.
-                <br />
-                65% lower token overhead.
+                Switch AI models mid-thread. Cut token spend by 65%.
               </h1>
 
-              <p className="text-base sm:text-[17px] leading-relaxed text-zinc-600 dark:text-zinc-400 max-w-xl">
-                Lossless canonical intermediate representation (IR) and a three-stage
-                token-reduction pipeline across Gemini, OpenRouter, and OpenAI. Swap
-                model endpoints mid-thread without context rehydration or payload
-                duplication.
+              <p className="text-base sm:text-[17px] leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Use Gemini for codebase exploration, Claude for surgical edits, and
+                GPT-4o for final review—inside one continuous thread with zero
+                re-prompting.
               </p>
 
-              <div className="flex flex-wrap items-center gap-4 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={onOpenHarness}
-                  className="inline-flex items-center justify-center px-5 py-2.5 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 text-sm font-medium transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition-colors cursor-pointer"
                 >
-                  Launch Harness
+                  <span>Start Free</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
 
                 <a
-                  href="#architecture"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-zinc-800 dark:text-zinc-200 hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors"
+                  href="#pricing"
+                  className="inline-flex items-center justify-center px-4 py-2.5 rounded-md border border-zinc-200 dark:border-zinc-800 text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors"
                 >
-                  Read IR Spec
-                  <ArrowRight className="w-4 h-4" />
+                  View Pricing
                 </a>
               </div>
 
-              <p className="text-xs font-mono text-zinc-500 dark:text-zinc-500 pt-1">
-                v1.4.0-enterprise • MIT License • Production ready
-              </p>
-            </div>
-
-            {/* Right Interactive Trace Card */}
-            <div className="lg:col-span-6">
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 shadow-sm overflow-hidden">
-                {/* Provider Tabs */}
-                <div className="grid grid-cols-2 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900">
-                  {(['gemini', 'openrouter'] as const).map((tabId) => {
-                    const tab = TRACE_TABS[tabId];
-                    const isActive = activeTab === tabId;
-                    return (
-                      <button
-                        key={tabId}
-                        type="button"
-                        onClick={() => setActiveTab(tabId)}
-                        className={`px-4 py-3 text-xs font-mono font-medium text-center transition-colors border-b-2 cursor-pointer ${
-                          isActive
-                            ? 'bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 border-emerald-600 dark:border-emerald-400'
-                            : 'text-zinc-500 dark:text-zinc-400 border-transparent hover:text-zinc-800 dark:hover:text-zinc-200'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Telemetry Strip */}
-                <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                  <span>
-                    Net Payload:{' '}
-                    <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                      {currentTrace.netPayload}
-                    </strong>
-                  </span>
-                  <span className="text-zinc-300 dark:text-zinc-700">|</span>
-                  <span>
-                    Cache Hit:{' '}
-                    <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                      {currentTrace.cacheHit}
-                    </strong>
-                  </span>
-                  <span className="text-zinc-300 dark:text-zinc-700">|</span>
-                  <span>
-                    Latency:{' '}
-                    <strong className="text-emerald-700 dark:text-emerald-400 font-semibold">
-                      {currentTrace.latency}
-                    </strong>
-                  </span>
-                </div>
-
-                {/* Trace Body */}
-                <div className="p-4 sm:p-5 bg-zinc-50/40 dark:bg-zinc-950/60 font-mono text-xs leading-relaxed space-y-4">
-                  <div className="text-zinc-400 dark:text-zinc-500">
-                    {currentTrace.headerComment}
-                  </div>
-
-                  {currentTrace.lines.map((entry) => (
-                    <div key={entry.time + entry.title} className="space-y-0.5">
-                      <div className="flex items-start gap-3">
-                        <span className="text-zinc-400 dark:text-zinc-500 shrink-0">
-                          {entry.time}
-                        </span>
-                        <span className="text-zinc-900 dark:text-zinc-100 font-medium">
-                          {entry.title}
-                        </span>
-                      </div>
-                      {entry.details.map((detail) => (
-                        <div
-                          key={detail}
-                          className="pl-4 sm:pl-[68px] text-zinc-600 dark:text-zinc-400 break-words"
-                        >
-                          {detail}
-                        </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Card Footer */}
-                <div className="px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
-                  <span>{currentTrace.footerLeft}</span>
-                  <span>{currentTrace.footerRight}</span>
-                </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  Free BYOK starter tier
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  Local folder &amp; VS Code edits
+                </span>
               </div>
             </div>
-          </div>
-        </section>
 
-        {/* Architecture 3-Column Strip */}
-        <section
-          id="architecture"
-          className="border-t border-zinc-200 dark:border-zinc-800/80"
-        >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-              <div className="space-y-3">
-                <div className="w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300">
-                  <Box className="w-4 h-4" />
-                </div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  01 / Artifact Offloader
-                </h2>
-                <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Deduplicates and strips redundant context, offloading tool outputs and
-                  schemas to edge canonical IR to minimize raw token ingest.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300">
-                  <GitCompareArrows className="w-4 h-4" />
-                </div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  02 / Cache-Safe Assembler
-                </h2>
-                <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Reassembles multi-provider prompt fragments at the edge, preserving
-                  exact prefix alignment to guarantee cache hits across heterogeneous
-                  model endpoints.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 flex items-center justify-center text-zinc-700 dark:text-zinc-300">
-                  <Network className="w-4 h-4" />
-                </div>
-                <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                  03 / Hexagonal Adapters
-                </h2>
-                <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                  Unified transport layer mapping conversation trees across Gemini,
-                  OpenRouter, and OpenAI with zero API lock-in or handover penalty.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Benchmarks Section */}
-        <section
-          id="benchmarks"
-          className="border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/60 dark:bg-zinc-900/30"
-        >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
-              <div>
-                <p className="text-xs font-mono font-semibold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
-                  Benchmarks
-                </p>
-                <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-                  Measured token efficiency across multi-turn agent threads
-                </h2>
-              </div>
-              <p className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                20-turn coding session • Local folder + tool artifacts
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5">
-                <div className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                  Net Token Reduction
-                </div>
-                <div className="mt-2 text-3xl font-bold font-mono text-emerald-700 dark:text-emerald-400">
-                  65.0%
-                </div>
-                <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-                  14,752 actual tokens sent vs. 42,150 raw conversation tokens.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5">
-                <div className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                  Prefix Cache Hit Rate
-                </div>
-                <div className="mt-2 text-3xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                  94.2%
-                </div>
-                <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-                  Stable prompt prefixes preserved across compaction &amp; model swaps.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-5">
-                <div className="text-xs font-mono text-zinc-500 dark:text-zinc-400">
-                  Handover Rehydration Delay
-                </div>
-                <div className="mt-2 text-3xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                  0ms
-                </div>
-                <p className="mt-2 text-xs text-zinc-600 dark:text-zinc-400">
-                  Switch between Gemini and OpenRouter mid-thread without rebuilding state.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Documentation / Pipeline Spec */}
-        <section
-          id="documentation"
-          className="border-t border-zinc-200 dark:border-zinc-800/80"
-        >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-5 space-y-3">
-              <p className="text-xs font-mono font-semibold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
-                Documentation
-              </p>
-              <h2 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-                Three-stage canonical IR pipeline
-              </h2>
-              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
-                Every turn is normalized into a provider-agnostic canonical IR, compacted
-                when token thresholds are crossed, and streamed over SSE with live
-                telemetry.
-              </p>
-            </div>
-
-            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
-                {
-                  title: 'Bring Your Own Key (BYOK)',
-                  desc: 'Connect your Gemini API key or OpenRouter OAuth token directly in the workspace.',
-                },
-                {
-                  title: 'Local Folder Context',
-                  desc: 'Attach files from your local project directory into any turn without uploading your repo.',
-                },
-                {
-                  title: 'Automatic Compaction',
-                  desc: 'Older turns condense cleanly past threshold while keeping recent reasoning intact.',
-                },
-                {
-                  title: 'Artifact Inspection',
-                  desc: 'Large payloads offload to addressable artifacts so your active prompt stays lean.',
-                },
-              ].map((item) => (
+            {/* Right Interactive 3D Workspace Stack */}
+            <div
+              className="lg:col-span-7 pt-4 sm:pt-6 lg:pt-0"
+              style={{ perspective: '1200px' }}
+              onMouseMove={handlePreviewMouseMove}
+              onMouseLeave={handlePreviewMouseLeave}
+            >
+              <div
+                className="relative transition-transform duration-200 ease-out"
+                style={{
+                  transformStyle: 'preserve-3d',
+                  transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+                }}
+              >
+                {/* Layer 1 (Back): Anchored Canonical IR & Working Memory */}
                 <div
-                  key={item.title}
-                  className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-4 space-y-1.5"
+                  aria-hidden="true"
+                  className="hidden sm:flex items-center justify-between px-4 py-2 rounded-t-lg border border-b-0 border-zinc-200 dark:border-zinc-800 bg-zinc-100/90 dark:bg-zinc-900/90 text-[11px] font-mono text-zinc-500 dark:text-zinc-400 mx-3"
+                  style={{ transform: 'translateZ(0px)' }}
                 >
-                  <div className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    {item.title}
-                  </div>
-                  <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-                    {item.desc}
-                  </p>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    CANONICAL IR • PINNED CONTEXT
+                  </span>
+                  <span>18 turns compacted • goal locked</span>
                 </div>
-              ))}
-            </div>
-          </div>
-        </section>
 
-        {/* Pricing Section */}
-        <section
-          id="pricing"
-          className="border-t border-zinc-200 dark:border-zinc-800/80 bg-zinc-50/60 dark:bg-zinc-900/30"
-        >
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-14 sm:py-16">
-            <div className="max-w-xl mb-8">
-              <p className="text-xs font-mono font-semibold uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
-                Pricing
-              </p>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-                Start with BYOK for free, scale to teams
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl">
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-6 flex flex-col justify-between space-y-6">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                      Developer (BYOK)
-                    </h3>
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400">
-                      MIT Open Core
+                {/* Layer 2 (Middle): Interactive Model Workspace Card */}
+                <div
+                  className="relative border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-lg overflow-hidden shadow-lg shadow-zinc-200/50 dark:shadow-black/50"
+                  style={{ transform: 'translateZ(24px)' }}
+                >
+                  {/* Workspace Top Bar */}
+                  <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-mono text-zinc-600 dark:text-zinc-300">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      <span>thread: auth-session-refactor</span>
+                    </div>
+                    <span className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                      Click a model to swap in 3D
                     </span>
                   </div>
-                  <div className="text-3xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                    $0{' '}
-                    <span className="text-xs font-normal text-zinc-500">/ forever</span>
+
+                  {/* Model Switcher Pills */}
+                  <div className="px-4 py-2.5 border-b border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center gap-2 bg-white dark:bg-[#09090b]">
+                    {(['gemini', 'claude', 'gpt4o'] as const).map((id) => {
+                      const item = PREVIEW_MODELS[id];
+                      const isActive = activeModel === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setActiveModel(id)}
+                          className={`px-3 py-1 rounded-md text-xs font-mono transition-colors cursor-pointer border ${
+                            isActive
+                              ? 'border-emerald-500/60 bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                              : 'border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                          }`}
+                        >
+                          {item.pillLabel}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <ul className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400 pt-2">
+
+                  {/* Simulated Thread Body (animates on model swap) */}
+                  <div className="p-4 sm:p-5 space-y-4 text-xs">
+                    {/* User Message */}
+                    <div className="flex justify-end">
+                      <div className="max-w-[85%] rounded-md border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 px-3.5 py-2.5 text-zinc-800 dark:text-zinc-200">
+                        Refactor <code className="font-mono text-emerald-700 dark:text-emerald-400">sessions.ts</code> to use compacted context and validate turn rewind indices.
+                      </div>
+                    </div>
+
+                    {/* Active Model Reply */}
+                    <div key={current.id} className="space-y-2.5 animate-pithra-swap">
+                      <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                        <span>{current.providerTag}</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          {current.cacheStatus}
+                        </span>
+                      </div>
+
+                      <p className="text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                        {current.replySummary}
+                      </p>
+
+                      {/* Inline Diff Preview */}
+                      <div className="rounded-md border border-zinc-200 dark:border-zinc-800 overflow-hidden font-mono text-[11px]">
+                        <div className="px-3 py-1.5 bg-zinc-50 dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-zinc-600 dark:text-zinc-400">
+                          <span>{current.diffPath}</span>
+                          <span className="text-emerald-700 dark:text-emerald-400">
+                            Ready to apply
+                          </span>
+                        </div>
+                        <div className="p-2.5 space-y-1 bg-white dark:bg-[#09090b]">
+                          <div className="px-1.5 py-0.5 bg-red-500/10 text-red-700 dark:text-red-300">
+                            {current.diffRemoved}
+                          </div>
+                          <div className="px-1.5 py-0.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                            {current.diffAdded}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Live Telemetry Footer */}
+                  <div className="px-4 py-2.5 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className="text-zinc-600 dark:text-zinc-400">
+                      Sent: <strong className="text-zinc-900 dark:text-zinc-100">{current.sentTokens}</strong> / {current.rawTokens} raw tokens
+                    </span>
+                    <span className="text-emerald-700 dark:text-emerald-400 font-semibold">
+                      {current.savingsPct} token overhead
+                    </span>
+                  </div>
+                </div>
+
+                {/* Layer 3 (Front): Floating Token-Savings Badge */}
+                <div
+                  className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-emerald-500/40 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-sm shadow-md text-[11px] font-mono text-emerald-700 dark:text-emerald-300 absolute -bottom-3 right-4"
+                  style={{ transform: 'translateZ(48px)' }}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>{current.savingsPct} tokens • {current.cacheStatus}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Core Product Capabilities — 3-Column Hairline Grid */}
+        <section
+          id="product"
+          className="border-t border-zinc-200 dark:border-zinc-800"
+        >
+          <div className="w-full grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-zinc-200 dark:divide-zinc-800">
+            <div className="px-4 sm:px-8 lg:px-14 xl:px-20 py-10 sm:py-12 space-y-2.5">
+              <div className="text-xs font-mono text-zinc-400 dark:text-zinc-500">
+                01 / ROUTING
+              </div>
+              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Mid-Thread Model Switching
+              </h2>
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Swap between Gemini and OpenRouter models at any turn without restarting
+                your conversation or losing earlier reasoning.
+              </p>
+            </div>
+
+            <div className="px-4 sm:px-8 lg:px-14 xl:px-20 py-10 sm:py-12 space-y-2.5">
+              <div className="text-xs font-mono text-zinc-400 dark:text-zinc-500">
+                02 / WORKSPACE
+              </div>
+              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Local Files &amp; Inline Diffs
+              </h2>
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Attach a local folder or connect the VS Code bridge. Review proposed
+                edits line-by-line and apply changes with one click.
+              </p>
+            </div>
+
+            <div className="px-4 sm:px-8 lg:px-14 xl:px-20 py-10 sm:py-12 space-y-2.5">
+              <div className="text-xs font-mono text-zinc-400 dark:text-zinc-500">
+                03 / MEMORY &amp; TOOLS
+              </div>
+              <h2 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                Working Memory &amp; MCP
+              </h2>
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Automatically condense long threads while pinning goals and constraints,
+                and connect external MCP tool servers in seconds.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Problem -> ROI Comparison */}
+        <section
+          id="savings"
+          className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/20"
+        >
+          <div className="w-full px-4 sm:px-8 lg:px-14 xl:px-20 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+            <div className="lg:col-span-5 space-y-3">
+              <p className="text-xs font-mono uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
+                Why teams switch
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                Stop paying twice for the same context.
+              </h2>
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Standard AI chats re-send your entire conversation on every turn and trap
+                you inside one model. Pithra normalizes threads into a compact canonical
+                representation so every provider picks up seamlessly.
+              </p>
+            </div>
+
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 border border-zinc-200 dark:border-zinc-800 rounded-lg overflow-hidden bg-white dark:bg-[#09090b] divide-y sm:divide-y-0 sm:divide-x divide-zinc-200 dark:divide-zinc-800">
+              <div className="p-6 space-y-4">
+                <div className="text-xs font-mono uppercase tracking-wider text-zinc-500">
+                  Standard AI Chats
+                </div>
+                <ul className="space-y-3 text-sm text-zinc-600 dark:text-zinc-400">
+                  <li className="flex items-start gap-2.5">
+                    <X className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
+                    <span>42,150+ raw tokens re-sent on long threads</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <X className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
+                    <span>Copy-paste context manually when switching models</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <X className="w-4 h-4 text-zinc-400 shrink-0 mt-0.5" />
+                    <span>No live token savings or cache hit visibility</span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="p-6 space-y-4">
+                <div className="text-xs font-mono uppercase tracking-wider text-emerald-700 dark:text-emerald-400 font-semibold">
+                  Pithra Harness
+                </div>
+                <ul className="space-y-3 text-sm text-zinc-800 dark:text-zinc-200">
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="font-mono">65%</strong> lower payload via artifact offload
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <span>0ms handover between Gemini &amp; OpenRouter</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                    <span>94.2% prefix cache alignment across turns</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Commercial Pricing Section */}
+        <section
+          id="pricing"
+          className="border-t border-zinc-200 dark:border-zinc-800"
+        >
+          <div className="w-full px-4 sm:px-8 lg:px-14 xl:px-20 py-16 sm:py-20">
+            <div className="max-w-xl mb-10 space-y-2">
+              <p className="text-xs font-mono uppercase tracking-[0.14em] text-emerald-700 dark:text-emerald-400">
+                Pricing
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                Start free with your own keys. Upgrade as you scale.
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {/* Starter */}
+              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-6 flex flex-col justify-between space-y-6">
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                      Starter
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                      For solo builders using their own API keys.
+                    </p>
+                  </div>
+                  <div className="text-3xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                    $0 <span className="text-xs font-normal text-zinc-500">/ month</span>
+                  </div>
+                  <ul className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-400 pt-2">
                     <li className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Unlimited Gemini &amp; OpenRouter model switching
+                      BYOK for Gemini &amp; OpenRouter
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Context compaction &amp; artifact offloading
+                      Mid-thread model switching &amp; compaction
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Local folder attachment &amp; live token telemetry
+                      Local folder &amp; inline diff edits
                     </li>
                   </ul>
                 </div>
-
                 <button
                   type="button"
                   onClick={onOpenHarness}
-                  className="w-full py-2.5 px-4 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 text-sm font-medium transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-sm font-medium transition-colors cursor-pointer"
                 >
-                  Launch Harness
+                  Start Free
                 </button>
               </div>
 
-              <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-6 flex flex-col justify-between space-y-6">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
+              {/* Pro */}
+              <div className="rounded-lg border-2 border-emerald-600 dark:border-emerald-500 bg-white dark:bg-zinc-950 p-6 flex flex-col justify-between space-y-6">
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
-                      Enterprise Edge
+                      Pro
                     </h3>
-                    <span className="text-xs font-mono text-zinc-500">Custom SLA</span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                      Most Popular
+                    </span>
                   </div>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    For daily AI coding across devices &amp; tools.
+                  </p>
                   <div className="text-3xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
-                    Custom
+                    $19 <span className="text-xs font-normal text-zinc-500">/ month</span>
                   </div>
-                  <ul className="space-y-2 text-xs text-zinc-600 dark:text-zinc-400 pt-2">
+                  <ul className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-400 pt-2">
                     <li className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Dedicated regional canonical IR store
+                      Everything in Starter
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      SSO (Google / GitHub) &amp; audit logging
+                      Cloud-synced working memory &amp; artifacts
                     </li>
                     <li className="flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Custom compaction thresholds &amp; retention policies
+                      Unlimited MCP server connections
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      AES-256-GCM encrypted key vault
                     </li>
                   </ul>
                 </div>
-
                 <button
                   type="button"
                   onClick={onOpenHarness}
-                  className="w-full py-2.5 px-4 rounded-lg border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-sm font-medium transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium transition-colors cursor-pointer"
                 >
-                  Open Harness
+                  Get Pro
+                </button>
+              </div>
+
+              {/* Team */}
+              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 p-6 flex flex-col justify-between space-y-6">
+                <div className="space-y-4">
+                  <div>
+                    <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100">
+                      Team
+                    </h3>
+                    <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
+                      For engineering teams standardizing AI workflows.
+                    </p>
+                  </div>
+                  <div className="text-3xl font-bold font-mono text-zinc-900 dark:text-zinc-100">
+                    $49 <span className="text-xs font-normal text-zinc-500">/ seat / mo</span>
+                  </div>
+                  <ul className="space-y-2.5 text-xs text-zinc-600 dark:text-zinc-400 pt-2">
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      Everything in Pro
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      Shared team threads &amp; memory presets
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      Google / GitHub SSO &amp; audit logs
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      Organization-wide token savings analytics
+                    </li>
+                  </ul>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenHarness}
+                  className="w-full py-2.5 px-4 rounded-md border border-zinc-200 dark:border-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-sm font-medium transition-colors cursor-pointer"
+                >
+                  Start Team Trial
                 </button>
               </div>
             </div>
+          </div>
+        </section>
+
+        {/* Bottom Conversion Band */}
+        <section className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/20">
+          <div className="w-full px-4 sm:px-8 lg:px-14 xl:px-20 py-14 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
+            <div className="space-y-1.5">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+                Ready to stop overpaying for context?
+              </h2>
+              <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                Connect your Gemini or OpenRouter key and run your first thread in under 60 seconds.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenHarness}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-950 dark:hover:bg-zinc-200 text-sm font-medium transition-colors shrink-0 cursor-pointer"
+            >
+              <span>Launch Pithra Free</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
         </section>
       </main>
 
-      {/* Minimal Footer */}
-      <footer className="border-t border-zinc-200 dark:border-zinc-800/80 py-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-500">
+      {/* Minimal 1-Row Footer */}
+      <footer className="border-t border-zinc-200 dark:border-zinc-800 py-6">
+        <div className="w-full px-4 sm:px-8 lg:px-14 xl:px-20 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-500">
           <div className="flex items-center gap-2">
             <PithraLogo className="w-5 h-3.5" />
-            <span>© {new Date().getFullYear()} Pithra. MIT License.</span>
+            <span>© {new Date().getFullYear()} Pithra.</span>
           </div>
           <div className="flex items-center gap-5">
-            <a href="#architecture" className="hover:text-zinc-800 dark:hover:text-zinc-300">
-              Architecture
+            <a href="#product" className="hover:text-zinc-800 dark:hover:text-zinc-300">
+              Product
             </a>
-            <a href="#benchmarks" className="hover:text-zinc-800 dark:hover:text-zinc-300">
-              Benchmarks
+            <a href="#savings" className="hover:text-zinc-800 dark:hover:text-zinc-300">
+              Savings
             </a>
-            <a href="#documentation" className="hover:text-zinc-800 dark:hover:text-zinc-300">
-              Docs
+            <a href="#pricing" className="hover:text-zinc-800 dark:hover:text-zinc-300">
+              Pricing
             </a>
+            {onOpenTerms ? (
+              <button
+                type="button"
+                onClick={onOpenTerms}
+                className="hover:text-zinc-800 dark:hover:text-zinc-300 cursor-pointer"
+              >
+                Terms &amp; Conditions
+              </button>
+            ) : (
+              <a href="/terms" className="hover:text-zinc-800 dark:hover:text-zinc-300">
+                Terms &amp; Conditions
+              </a>
+            )}
             <button
               type="button"
               onClick={onOpenHarness}

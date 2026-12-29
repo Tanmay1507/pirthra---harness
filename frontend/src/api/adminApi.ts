@@ -317,3 +317,25 @@ export async function fetchAdminAudit(): Promise<AdminAuditItem[]> {
   const data = (await res.json()) as { items: AdminAuditItem[] };
   return data.items;
 }
+
+export async function sendAdminBroadcastEmail(payload: {
+  subject: string;
+  message: string;
+  audience: 'all' | 'free' | 'pro' | 'enterprise';
+  testOnly?: boolean;
+}): Promise<{
+  sent: number;
+  failed: number;
+  total: number;
+  testOnly: boolean;
+  provider?: string;
+}> {
+  const res = await fetch(`${API_BASE}/api/admin/email/broadcast`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(await readError(res, 'Failed to send broadcast email'));
+  return res.json();
+}

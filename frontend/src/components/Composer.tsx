@@ -9,12 +9,13 @@ import {
   Paperclip,
   Plus,
   Send,
+  Sparkles,
   Square,
   Star,
   Terminal,
   X,
 } from 'lucide-react';
-import type { StoredKeysState } from '../api/authStorage';
+import { startOpenRouterOAuth, type StoredKeysState } from '../api/authStorage';
 import type { AccountKeysStatus, DiscoveredModelOption } from '../api/keysApi';
 import type { ProviderModel } from '../types/pithra';
 import { splitProviderModel } from '../types/pithra';
@@ -81,6 +82,7 @@ export function Composer({
   const [isConnectingBridge, setIsConnectingBridge] = useState(false);
   const [isModelDropdownOpen, setIsModelDropdownOpen] = useState(false);
   const [modelSearch, setModelSearch] = useState('');
+  const [freeOnly, setFreeOnly] = useState(false);
   const [mentionRange, setMentionRange] = useState<{ start: number; end: number; query: string } | null>(null);
   const [mentionIndex, setMentionIndex] = useState(0);
   const [pinnedModels, setPinnedModels] = useState<string[]>(() => {
@@ -143,18 +145,20 @@ export function Composer({
       ? [{ id: model, provider: currentProvider, label: model }, ...availableModels]
       : availableModels;
 
+  const hasFreeModels = options.some((m) => m.isFree);
+
   const filteredOptions = (
-    modelSearch.trim()
-      ? options.filter(
-          (m) =>
-            m.label.toLowerCase().includes(modelSearch.trim().toLowerCase()) ||
-            m.id.toLowerCase().includes(modelSearch.trim().toLowerCase())
-        )
-      : options
+    options.filter((m) => {
+      if (freeOnly && !m.isFree) return false;
+      if (!modelSearch.trim()) return true;
+      const q = modelSearch.trim().toLowerCase();
+      return m.label.toLowerCase().includes(q) || m.id.toLowerCase().includes(q);
+    })
   ).slice().sort((a, b) => {
     const aPinned = pinnedModels.includes(a.id) ? 1 : 0;
     const bPinned = pinnedModels.includes(b.id) ? 1 : 0;
-    return bPinned - aPinned;
+    if (bPinned !== aPinned) return bPinned - aPinned;
+    return Number(Boolean(b.isFree)) - Number(Boolean(a.isFree));
   });
 
   const activeOption = options.find((m) => m.id === model);
@@ -254,6 +258,35 @@ export function Composer({
   return (
     <footer className="shrink-0 px-3 pb-3 pt-1.5 sm:px-6 sm:pb-5 sm:pt-2 bg-transparent transition-colors">
       <div className="max-w-3xl mx-auto">
+        {!hasGemini && !hasOpenRouter && (
+          <div className="mb-2 px-3 py-1.5 rounded-lg border border-emerald-200/80 dark:border-emerald-500/25 bg-emerald-50/70 dark:bg-emerald-500/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-emerald-900 dark:text-emerald-200">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+              <span>
+                Unlock <code className="font-mono">:free</code> models in 1 click (no credit card required)
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  void startOpenRouterOAuth().catch(() => onOpenConnectModal());
+                }}
+                className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer"
+              >
+                Connect OpenRouter (Free)
+              </button>
+              <button
+                type="button"
+                onClick={onOpenConnectModal}
+                className="text-[11px] font-medium text-emerald-700 hover:underline dark:text-emerald-300 cursor-pointer"
+              >
+                API Keys
+              </button>
+            </div>
+          </div>
+        )}
+
         {attachedFiles.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mb-2 px-2">
             {attachedFiles.map((filePath) => (
@@ -730,15 +763,30 @@ export function Composer({
                   </div>
                 ) : (
                   <>
-                    {options.length > 4 && (
-                      <div className="p-1 pb-1.5">
-                        <input
-                          type="text"
-                          value={modelSearch}
-                          onChange={(e) => setModelSearch(e.target.value)}
-                          placeholder="Filter models..."
-                          className="w-full px-2.5 py-1 text-xs rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:border-emerald-500"
-                        />
+                    {(options.length > 4 || hasFreeModels) && (
+                      <div className="p-1 pb-1.5 flex items-center gap-1.5">
+                        {options.length > 4 && (
+                          <input
+                            type="text"
+                            value={modelSearch}
+                            onChange={(e) => setModelSearch(e.target.value)}
+                            placeholder="Filter models..."
+                            className="flex-1 min-w-0 px-2.5 py-1 text-xs rounded-md bg-zinc-100 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 border border-zinc-200 dark:border-zinc-800 focus:outline-none focus:border-emerald-500"
+                          />
+                        )}
+                        {hasFreeModels && (
+                          <button
+                            type="button"
+                            onClick={() => setFreeOnly((prev) => !prev)}
+                            className={`px-2 py-1 rounded-md text-[11px] font-medium border transition-colors shrink-0 cursor-pointer ${
+                              freeOnly
+                                ? 'bg-emerald-600 text-white border-emerald-600 dark:bg-emerald-500 dark:text-zinc-950 dark:border-emerald-500'
+                                : 'bg-zinc-100 text-zinc-700 border-zinc-200 hover:bg-zinc-200 dark:bg-zinc-900 dark:text-zinc-300 dark:border-zinc-800 dark:hover:bg-zinc-800'
+                            }`}
+                          >
+                            Free
+                          </button>
+                        )}
                       </div>
                     )}
                     <div className="space-y-0.5 max-h-64 overflow-y-auto">
@@ -764,7 +812,14 @@ export function Composer({
                               }}
                               className="min-w-0 flex-1 text-left cursor-pointer"
                             >
-                              <div className="truncate">{m.label}</div>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="truncate">{m.label}</span>
+                                {m.isFree && (
+                                  <span className="px-1.5 py-0.2 rounded text-[10px] font-mono uppercase bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 shrink-0">
+                                    Free
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[11px] text-zinc-500 dark:text-zinc-400 capitalize">
                                 {m.provider}
                               </div>

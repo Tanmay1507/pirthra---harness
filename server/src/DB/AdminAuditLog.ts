@@ -4,7 +4,7 @@ export interface IAdminAuditLog {
   adminId: Types.ObjectId;
   adminEmail?: string;
   action: string;
-  targetType: 'user' | 'storage' | 'config' | 'session';
+  targetType: 'user' | 'storage' | 'config' | 'session' | 'email';
   targetId?: string;
   details?: Record<string, unknown>;
   createdAt: Date;
@@ -17,7 +17,7 @@ const AdminAuditLogSchema = new Schema<IAdminAuditLog>(
     action: { type: String, required: true, index: true },
     targetType: {
       type: String,
-      enum: ['user', 'storage', 'config', 'session'],
+      enum: ['user', 'storage', 'config', 'session', 'email'],
       required: true,
     },
     targetId: { type: String },

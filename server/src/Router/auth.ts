@@ -10,12 +10,36 @@ import {
   parseCookieHeader,
   setAuthCookie,
 } from '../middleware/auth';
+import {
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail,
+  sendVerificationEmail,
+  sendWelcomeEmail,
+} from '../Engine/emailService';
 import { requireEnv } from '../../util/env';
 
 const scryptAsync = promisify(scrypt);
 const router = Router();
 
 const OAUTH_STATE_COOKIE = 'pithra_oauth_state';
+const EMAIL_COOLDOWN_MS = 60 * 1000;
+const emailCooldowns = new Map<string, number>();
+
+function hashEmailToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function isOnCooldown(key: string): boolean {
+  const last = emailCooldowns.get(key);
+  if (!last) return false;
+  if (Date.now() - last < EMAIL_COOLDOWN_MS) return true;
+  emailCooldowns.delete(key);
+  return false;
+}
+
+function markCooldown(key: string): void {
+  emailCooldowns.set(key, Date.now());
+}
 
 function getFrontendUrl(): string {
   return requireEnv('FRONTEND_URL').replace(/\/$/, '');
@@ -29,6 +53,7 @@ function toPublicUser(user: IUser) {
     name: user.name,
     avatarUrl: user.avatarUrl,
     hasOpenRouter: Boolean(user.openrouterKeyHash),
+    emailVerified: user.emailVerified !== false,
     role: effectiveRole,
     status: user.status || 'active',
     plan: user.plan || { tier: 'free', stripeSubscriptionStatus: 'none' },
@@ -120,11 +145,20 @@ router.post('/signup', async (req: Request, res: Response): Promise<void> => {
 
     const passwordHash = await hashPassword(password);
     const displayName = name?.trim() || normalizedEmail.split('@')[0];
+    const rawVerifyToken = randomBytes(32).toString('hex');
 
     const user = await User.create({
       email: normalizedEmail,
       name: displayName,
       passwordHash,
+      emailVerified: false,
+      emailVerificationTokenHash: hashEmailToken(rawVerifyToken),
+      emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+
+    const verifyUrl = `${getFrontendUrl()}/?verify_token=${rawVerifyToken}`;
+    void sendVerificationEmail(normalizedEmail, displayName, verifyUrl).catch((err) => {
+      console.error('[Pithra /api/auth/signup] Verification email error:', err);
     });
 
     setAuthCookie(res, {
@@ -201,6 +235,213 @@ router.post('/logout', async (req: Request, res: Response): Promise<void> => {
   }
   clearAuthCookie(res);
   res.json({ ok: true });
+});
+
+/**
+ * POST /api/auth/verify-email
+ * Verifies a user's email address using a one-time token and sends a welcome acknowledgment.
+ */
+router.post('/verify-email', async (req: Request, res: Response): Promise<void> => {
+  const { token } = req.body as { token?: string };
+  const trimmed = token?.trim();
+  if (!trimmed) {
+    res.status(400).json({ error: 'Verification token is required.' });
+    return;
+  }
+
+  try {
+    const tokenHash = hashEmailToken(trimmed);
+    const user = await User.findOne({
+      emailVerificationTokenHash: tokenHash,
+      emailVerificationExpiresAt: { $gt: new Date() },
+    });
+
+    if (!user) {
+      res.status(400).json({ error: 'Verification link is invalid or has expired.' });
+      return;
+    }
+
+    if (user.status === 'suspended') {
+      res.status(403).json({ error: 'Your account has been suspended. Contact support.' });
+      return;
+    }
+
+    user.emailVerified = true;
+    user.emailVerificationTokenHash = undefined;
+    user.emailVerificationExpiresAt = undefined;
+    await user.save();
+
+    if (user.email) {
+      void sendWelcomeEmail(user.email, user.name, getFrontendUrl()).catch((err) => {
+        console.error('[Pithra /api/auth/verify-email] Welcome email error:', err);
+      });
+    }
+
+    setAuthCookie(res, {
+      id: user._id.toString(),
+      email: user.email,
+      name: user.name,
+    });
+
+    res.json({ ok: true, user: toPublicUser(user) });
+  } catch (err) {
+    console.error('[Pithra /api/auth/verify-email] Error:', err);
+    res.status(500).json({ error: 'Failed to verify email.' });
+  }
+});
+
+/**
+ * POST /api/auth/resend-verification
+ * Sends a fresh verification email to the currently authenticated unverified user.
+ */
+router.post('/resend-verification', async (req: Request, res: Response): Promise<void> => {
+  const authUser = extractAuthUser(req);
+  if (!authUser) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+
+  try {
+    const user = await User.findById(authUser.id);
+    if (!user || !user.email) {
+      res.status(400).json({ error: 'No email address is associated with this account.' });
+      return;
+    }
+
+    if (user.emailVerified !== false) {
+      res.json({ ok: true, alreadyVerified: true });
+      return;
+    }
+
+    const cooldownKey = `verify:${user._id.toString()}`;
+    if (isOnCooldown(cooldownKey)) {
+      res.status(429).json({ error: 'Please wait a minute before requesting another email.' });
+      return;
+    }
+
+    const rawVerifyToken = randomBytes(32).toString('hex');
+    user.emailVerificationTokenHash = hashEmailToken(rawVerifyToken);
+    user.emailVerificationExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await user.save();
+
+    markCooldown(cooldownKey);
+    const verifyUrl = `${getFrontendUrl()}/?verify_token=${rawVerifyToken}`;
+    const result = await sendVerificationEmail(user.email, user.name, verifyUrl);
+    if (!result.delivered) {
+      res.status(502).json({ error: 'Failed to send verification email. Please try again shortly.' });
+      return;
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Pithra /api/auth/resend-verification] Error:', err);
+    res.status(500).json({ error: 'Failed to resend verification email.' });
+  }
+});
+
+/**
+ * POST /api/auth/forgot-password
+ * Sends a 1-hour password reset email without revealing whether the account exists.
+ */
+router.post('/forgot-password', async (req: Request, res: Response): Promise<void> => {
+  const { email } = req.body as { email?: string };
+  const normalizedEmail = email?.trim().toLowerCase();
+  if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    res.status(400).json({ error: 'Please enter a valid email address.' });
+    return;
+  }
+
+  const genericMessage =
+    'If an account exists for that email, a password reset link has been sent.';
+
+  try {
+    const cooldownKey = `reset:${normalizedEmail}`;
+    if (isOnCooldown(cooldownKey)) {
+      res.json({ ok: true, message: genericMessage });
+      return;
+    }
+
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user || user.status === 'suspended') {
+      res.json({ ok: true, message: genericMessage });
+      return;
+    }
+
+    const rawResetToken = randomBytes(32).toString('hex');
+    user.passwordResetTokenHash = hashEmailToken(rawResetToken);
+    user.passwordResetExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    await user.save();
+
+    markCooldown(cooldownKey);
+    const resetUrl = `${getFrontendUrl()}/?reset_token=${rawResetToken}`;
+    void sendPasswordResetEmail(normalizedEmail, user.name, resetUrl).catch((err) => {
+      console.error('[Pithra /api/auth/forgot-password] Reset email error:', err);
+    });
+
+    res.json({ ok: true, message: genericMessage });
+  } catch (err) {
+    console.error('[Pithra /api/auth/forgot-password] Error:', err);
+    res.status(500).json({ error: 'Failed to process password reset request.' });
+  }
+});
+
+/**
+ * POST /api/auth/reset-password
+ * Resets a user's password using a valid reset token, revokes existing sessions, and sends confirmation.
+ */
+router.post('/reset-password', async (req: Request, res: Response): Promise<void> => {
+  const { token, password } = req.body as { token?: string; password?: string };
+  const trimmedToken = token?.trim();
+
+  if (!trimmedToken) {
+    res.status(400).json({ error: 'Reset token is required.' });
+    return;
+  }
+
+  if (!password || password.length < 8 || password.length > 128) {
+    res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
+    return;
+  }
+
+  try {
+    const tokenHash = hashEmailToken(trimmedToken);
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { $gt: new Date() },
+    });
+
+    if (!user) {
+      res.status(400).json({ error: 'Password reset link is invalid or has expired.' });
+      return;
+    }
+
+    if (user.status === 'suspended') {
+      res.status(403).json({ error: 'Your account has been suspended. Contact support.' });
+      return;
+    }
+
+    user.passwordHash = await hashPassword(password);
+    user.emailVerified = true;
+    user.passwordResetTokenHash = undefined;
+    user.passwordResetExpiresAt = undefined;
+    user.emailVerificationTokenHash = undefined;
+    user.emailVerificationExpiresAt = undefined;
+    user.tokenRevokedAfter = new Date();
+    await user.save();
+
+    clearAuthCookie(res);
+
+    if (user.email) {
+      void sendPasswordChangedEmail(user.email, user.name).catch((err) => {
+        console.error('[Pithra /api/auth/reset-password] Confirmation email error:', err);
+      });
+    }
+
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[Pithra /api/auth/reset-password] Error:', err);
+    res.status(500).json({ error: 'Failed to reset password.' });
+  }
 });
 
 /**
@@ -397,11 +638,25 @@ router.get('/google/callback', async (req: Request, res: Response): Promise<void
       user = await User.create({
         googleId: profile.sub,
         email: normalizedEmail,
+        emailVerified: true,
         name: profile.name?.trim() || normalizedEmail?.split('@')[0] || 'Google User',
         avatarUrl: profile.picture,
       });
+      if (user.email) {
+        void sendWelcomeEmail(user.email, user.name, getFrontendUrl()).catch((err) => {
+          console.error('[Pithra /api/auth/google/callback] Welcome email error:', err);
+        });
+      }
     } else {
       let dirty = false;
+      if (user.emailVerified === false) {
+        user.emailVerified = true;
+        user.emailVerificationTokenHash = undefined;
+        user.emailVerificationExpiresAt = undefined;
+        user.passwordHash = undefined;
+        user.tokenRevokedAfter = new Date();
+        dirty = true;
+      }
       if (!user.googleId) {
         user.googleId = profile.sub;
         dirty = true;
@@ -567,11 +822,25 @@ router.get('/github/callback', async (req: Request, res: Response): Promise<void
       user = await User.create({
         githubId,
         email: primaryEmail,
+        emailVerified: true,
         name: profile.name?.trim() || profile.login || 'GitHub User',
         avatarUrl: profile.avatar_url,
       });
+      if (user.email) {
+        void sendWelcomeEmail(user.email, user.name, getFrontendUrl()).catch((err) => {
+          console.error('[Pithra /api/auth/github/callback] Welcome email error:', err);
+        });
+      }
     } else {
       let dirty = false;
+      if (user.emailVerified === false) {
+        user.emailVerified = true;
+        user.emailVerificationTokenHash = undefined;
+        user.emailVerificationExpiresAt = undefined;
+        user.passwordHash = undefined;
+        user.tokenRevokedAfter = new Date();
+        dirty = true;
+      }
       if (!user.githubId) {
         user.githubId = githubId;
         dirty = true;

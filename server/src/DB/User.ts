@@ -40,6 +40,11 @@ export interface IUser {
   tokenRevokedAfter?: Date;
   plan?: IUserPlan;
   passwordHash?: string;
+  emailVerified?: boolean;
+  emailVerificationTokenHash?: string;
+  emailVerificationExpiresAt?: Date;
+  passwordResetTokenHash?: string;
+  passwordResetExpiresAt?: Date;
   googleId?: string;
   githubId?: string;
   openrouterKeyHash?: string;
@@ -92,6 +97,24 @@ const UserSchema = new Schema<IUser>(
     },
     passwordHash: {
       type: String,
+    },
+    emailVerified: {
+      type: Boolean,
+      default: true,
+    },
+    emailVerificationTokenHash: {
+      type: String,
+      index: true,
+    },
+    emailVerificationExpiresAt: {
+      type: Date,
+    },
+    passwordResetTokenHash: {
+      type: String,
+      index: true,
+    },
+    passwordResetExpiresAt: {
+      type: Date,
     },
     googleId: {
       type: String,

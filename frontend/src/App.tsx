@@ -25,6 +25,9 @@ const LandingPage = lazy(() =>
 const AdminDashboard = lazy(() =>
   import('./components/AdminDashboard').then((m) => ({ default: m.AdminDashboard }))
 );
+const TermsPage = lazy(() =>
+  import('./components/TermsPage').then((m) => ({ default: m.TermsPage }))
+);
 import { useTheme } from './hooks/useTheme';
 import { useLocalFolder } from './hooks/useLocalFolder';
 import { streamMessage } from './api/sseClient';
@@ -47,9 +50,11 @@ import {
   loginWithEmail,
   loginWithOpenRouterKey,
   logout,
+  resendVerification,
   signupWithEmail,
   startGitHubOAuth,
   startGoogleOAuth,
+  verifyEmail,
   type AuthUserProfile,
 } from './api/authApi';
 import {
@@ -136,6 +141,26 @@ function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
+function pickPreferredOpenRouterModel(
+  models: DiscoveredModelOption[]
+): ProviderModel | null {
+  const openrouterModels = models.filter((m) => m.provider === 'openrouter');
+  if (openrouterModels.length === 0) return null;
+  const freeModel = openrouterModels.find((m) => m.isFree);
+  if (freeModel) return freeModel.id;
+  const preferredIds = [
+    'openrouter:google/gemini-2.5-flash',
+    'openrouter:anthropic/claude-3.7-sonnet',
+    'openrouter:openai/gpt-4o-mini',
+  ];
+  for (const id of preferredIds) {
+    if (openrouterModels.some((m) => m.id === id)) {
+      return id as ProviderModel;
+    }
+  }
+  return openrouterModels[0].id;
+}
+
 /**
  * Loads the user's saved account key status from the server and automatically
  * migrates any keys present only in browser localStorage into MongoDB.
@@ -197,6 +222,11 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<AuthUserProfile | null>(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [verificationBannerDismissed, setVerificationBannerDismissed] = useState(false);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState<string | null>(null);
   const [showAuthPage, setShowAuthPage] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
@@ -213,11 +243,13 @@ export default function App() {
   const [artifactDetail, setArtifactDetail] = useState<ArtifactDetail | null>(null);
   const [artifactError, setArtifactError] = useState<string | null>(null);
   const [isAdminView, setIsAdminView] = useState(() => window.location.pathname === '/admin');
+  const [isTermsView, setIsTermsView] = useState(() => window.location.pathname === '/terms');
   const [maintenanceBanner, setMaintenanceBanner] = useState<string | null>(null);
 
   useEffect(() => {
     const onPopState = () => {
       setIsAdminView(window.location.pathname === '/admin');
+      setIsTermsView(window.location.pathname === '/terms');
     };
     window.addEventListener('popstate', onPopState);
     void fetchHealthStatus()
@@ -232,9 +264,24 @@ export default function App() {
 
   const navigateToAdmin = useCallback((open: boolean) => {
     setIsAdminView(open);
+    setIsTermsView(false);
     const targetPath = open ? '/admin' : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
+    }
+  }, []);
+
+  const navigateToTerms = useCallback((open: boolean) => {
+    setIsTermsView(open);
+    if (open) {
+      setIsAdminView(false);
+    }
+    const targetPath = open ? '/terms' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    if (open) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
     }
   }, []);
 
@@ -319,13 +366,39 @@ export default function App() {
     const controller = new AbortController();
 
     (async () => {
-      // Check for `?auth_error=...` from Google/GitHub OAuth redirects
+      // Check for `?auth_error=...`, `?verify_token=...`, or `?reset_token=...`
       const url = new URL(window.location.href);
       const redirectError = url.searchParams.get('auth_error');
+      const verifyTokenParam = url.searchParams.get('verify_token');
+      const resetTokenParam = url.searchParams.get('reset_token');
+
       if (redirectError) {
         setAuthError(redirectError);
         url.searchParams.delete('auth_error');
+      }
+      if (resetTokenParam) {
+        setResetToken(resetTokenParam);
+        setShowAuthPage(true);
+        url.searchParams.delete('reset_token');
+      }
+      if (verifyTokenParam) {
+        url.searchParams.delete('verify_token');
+      }
+      if (redirectError || verifyTokenParam || resetTokenParam) {
         window.history.replaceState({}, document.title, url.pathname + url.search + url.hash);
+      }
+
+      if (verifyTokenParam) {
+        try {
+          const verifiedUser = await verifyEmail(verifyTokenParam);
+          setCurrentUser(verifiedUser);
+          setVerificationMessage('Your email has been verified. Welcome to Pithra!');
+          setAuthNotice('Your email has been verified.');
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Email verification failed.';
+          setAuthError(msg);
+          setVerificationMessage(msg);
+        }
       }
 
       // 1. Handle OpenRouter OAuth PKCE callback if returning from OpenRouter
@@ -343,7 +416,18 @@ export default function App() {
                 .then(setAccountKeys)
                 .catch(() => undefined);
               void fetchAvailableModels(updatedKeys)
-                .then(setDynamicModels)
+                .then((models) => {
+                  setDynamicModels(models);
+                  const preferred = pickPreferredOpenRouterModel(models);
+                  if (preferred) {
+                    setModel((curr) =>
+                      splitProviderModel(curr).provider === 'gemini' &&
+                      !updatedKeys.geminiKey.trim()
+                        ? preferred
+                        : curr
+                    );
+                  }
+                })
                 .catch(() => undefined);
               await loadUserSessions(controller.signal);
               return;
@@ -387,7 +471,7 @@ export default function App() {
       streamAbortRef.current?.abort();
       loadAbortRef.current?.abort();
     };
-  }, [loadUserSessions]);
+  }, [loadUserSessions, maybePromptForKeys]);
 
   const handleNewSession = async () => {
     streamAbortRef.current?.abort();
@@ -863,6 +947,53 @@ export default function App() {
     await loadUserSessions();
   };
 
+  const handleLoadDemoThread = () => {
+    const now = new Date().toISOString();
+    setActiveSessionId(null);
+    setMessages([
+      {
+        id: 'demo-1',
+        turnIndex: 1,
+        role: 'user',
+        content: 'Analyze our auth middleware and suggest how to keep mid-thread model switches cache-safe.',
+        createdAt: now,
+      },
+      {
+        id: 'demo-2',
+        turnIndex: 2,
+        role: 'assistant',
+        modelUsed: 'gemini:gemini-2.5-flash',
+        content:
+          'Mapped your session pipeline into a canonical prompt prefix (`SystemRules + Checkpoint + WorkingMemory`). Switching models mid-thread preserves all pinned decisions without re-sending older turns.',
+        createdAt: now,
+      },
+      {
+        id: 'demo-3',
+        turnIndex: 3,
+        role: 'user',
+        content: 'Switched to Claude mid-thread — now verify edge cases in token counting.',
+        createdAt: now,
+      },
+      {
+        id: 'demo-4',
+        turnIndex: 4,
+        role: 'assistant',
+        modelUsed: 'openrouter:anthropic/claude-3.7-sonnet',
+        content:
+          'Picked up seamlessly from Gemini with **0ms handover** and **68% fewer tokens sent**. All working-memory constraints remain intact.\n\n*Demo preview — connect OpenRouter in 1 click for `:free` models to run live threads.*',
+        createdAt: now,
+      },
+    ]);
+    setTelemetry({
+      promptTokens: 13490,
+      completionTokens: 412,
+      cachedTokens: 9800,
+      tokensSaved: 28660,
+      cacheHit: true,
+      cumulativeSavedPct: 68.0,
+    });
+  };
+
   const handleLogout = async () => {
     streamAbortRef.current?.abort();
     loadAbortRef.current?.abort();
@@ -875,6 +1006,18 @@ export default function App() {
     setTelemetry(INITIAL_TELEMETRY);
   };
 
+  if (isTermsView) {
+    return (
+      <Suspense fallback={<LoadingScreen message="Loading Terms & Conditions..." />}>
+        <TermsPage
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onBack={() => navigateToTerms(false)}
+        />
+      </Suspense>
+    );
+  }
+
   if (isCheckingAuth) {
     return (
       <LoadingScreen
@@ -885,13 +1028,14 @@ export default function App() {
   }
 
   if (!currentUser) {
-    if (!showAuthPage && !authError) {
+    if (!showAuthPage && !authError && !resetToken) {
       return (
         <Suspense fallback={<LoadingScreen message="Loading Pithra..." />}>
           <LandingPage
             theme={theme}
             onToggleTheme={toggleTheme}
             onOpenHarness={() => setShowAuthPage(true)}
+            onOpenTerms={() => navigateToTerms(true)}
           />
         </Suspense>
       );
@@ -903,14 +1047,20 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           initialError={authError}
+          initialNotice={authNotice}
           initialMode={showAuthPage ? 'signup' : 'signin'}
+          resetToken={resetToken}
+          onClearResetToken={() => setResetToken(null)}
           onEmailAuth={handleEmailAuth}
           onGoogleAuth={startGoogleOAuth}
           onGitHubAuth={startGitHubOAuth}
           onBackToHome={() => {
             setAuthError(null);
+            setAuthNotice(null);
+            setResetToken(null);
             setShowAuthPage(false);
           }}
+          onOpenTerms={() => navigateToTerms(true)}
         />
       </Suspense>
     );
@@ -932,6 +1082,50 @@ export default function App() {
       {maintenanceBanner && (
         <div className="px-4 py-1.5 bg-amber-50 border-b border-amber-200 text-amber-800 dark:bg-amber-950/60 dark:border-amber-900/60 dark:text-amber-200 text-xs text-center font-medium">
           {maintenanceBanner}
+        </div>
+      )}
+      {((currentUser.emailVerified === false && !verificationBannerDismissed) || verificationMessage) && (
+        <div className="px-4 py-1.5 bg-emerald-50 border-b border-emerald-200 text-emerald-900 dark:bg-emerald-950/50 dark:border-emerald-900/60 dark:text-emerald-200 text-xs flex items-center justify-center gap-3 flex-wrap">
+          <span>
+            {verificationMessage ||
+              `Please verify your email (${currentUser.email}). Check your inbox for a confirmation link.`}
+          </span>
+          {currentUser.emailVerified === false && (
+            <button
+              type="button"
+              disabled={isResendingVerification}
+              onClick={async () => {
+                setIsResendingVerification(true);
+                try {
+                  const res = await resendVerification();
+                  setVerificationMessage(
+                    res.alreadyVerified
+                      ? 'Your email is already verified.'
+                      : 'Verification email sent! Please check your inbox.'
+                  );
+                } catch (err) {
+                  setVerificationMessage(
+                    err instanceof Error ? err.message : 'Failed to resend verification email.'
+                  );
+                } finally {
+                  setIsResendingVerification(false);
+                }
+              }}
+              className="underline font-medium hover:text-emerald-700 dark:hover:text-emerald-100 disabled:opacity-50 cursor-pointer"
+            >
+              {isResendingVerification ? 'Sending...' : 'Resend verification email'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setVerificationBannerDismissed(true);
+              setVerificationMessage(null);
+            }}
+            className="text-[11px] opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            Dismiss
+          </button>
         </div>
       )}
       <TopBar
@@ -1025,6 +1219,7 @@ export default function App() {
               setConnectModalTab('keys');
               setIsConnectModalOpen(true);
             }}
+            onLoadDemoThread={handleLoadDemoThread}
             onSendStarterPrompt={(prompt) => {
               void handleSend(prompt);
             }}
@@ -1146,11 +1341,13 @@ export default function App() {
                 .then((models) => {
                   setDynamicModels(models);
                   if (!isCurrentConnected) {
-                    const firstAvailable = models.find((m) =>
-                      m.provider === 'gemini' ? hasGemini : hasOpenRouter
-                    );
-                    if (firstAvailable) {
-                      setModel(firstAvailable.id);
+                    const preferred =
+                      (hasOpenRouter ? pickPreferredOpenRouterModel(models) : null) ||
+                      models.find((m) =>
+                        m.provider === 'gemini' ? hasGemini : hasOpenRouter
+                      )?.id;
+                    if (preferred) {
+                      setModel(preferred);
                       setApiError(null);
                     }
                   }

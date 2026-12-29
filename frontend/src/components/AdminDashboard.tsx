@@ -10,8 +10,10 @@ import {
   HardDrive,
   KeyRound,
   LogOut,
+  Mail,
   RefreshCw,
   Search,
+  Send,
   Server,
   Shield,
   Sliders,
@@ -30,6 +32,7 @@ import {
   fetchAdminStorage,
   fetchAdminUsers,
   runAdminStorageCleanup,
+  sendAdminBroadcastEmail,
   updateAdminConfig,
   updateAdminUser,
   type AdminAnalyticsResponse,
@@ -42,7 +45,7 @@ import {
 } from '../api/adminApi';
 import { PithraLogo } from './PithraLogo';
 
-type AdminTab = 'overview' | 'users' | 'storage' | 'health' | 'controls';
+type AdminTab = 'overview' | 'users' | 'storage' | 'health' | 'controls' | 'email';
 
 interface AdminDashboardProps {
   onBackToApp: () => void;
@@ -78,6 +81,10 @@ export function AdminDashboard({ onBackToApp, currentUserId }: AdminDashboardPro
   const [userSearch, setUserSearch] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState('');
   const [userTierFilter, setUserTierFilter] = useState('');
+  const [broadcastSubject, setBroadcastSubject] = useState('');
+  const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [broadcastAudience, setBroadcastAudience] = useState<'all' | 'free' | 'pro' | 'enterprise'>('all');
+  const [isSendingBroadcast, setIsSendingBroadcast] = useState(false);
   const [editingPlanUser, setEditingPlanUser] = useState<AdminUserItem | null>(null);
 
   const [storage, setStorage] = useState<AdminStorageResponse | null>(null);
@@ -258,6 +265,7 @@ export function AdminDashboard({ onBackToApp, currentUserId }: AdminDashboardPro
             { id: 'storage', label: 'Storage & Artifacts', icon: HardDrive },
             { id: 'health', label: 'System & Tools', icon: Activity },
             { id: 'controls', label: 'Controls & Audit', icon: Sliders },
+            { id: 'email', label: 'Email Broadcast', icon: Mail },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -979,6 +987,127 @@ export function AdminDashboard({ onBackToApp, currentUserId }: AdminDashboardPro
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Email Broadcast Tab */}
+        {activeTab === 'email' && (
+          <div className="max-w-2xl rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#18181b] p-5 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold flex items-center gap-2">
+                <Mail className="w-4 h-4 text-emerald-500" />
+                <span>Send Custom Email to Users</span>
+              </h2>
+              <p className="text-xs text-zinc-500">
+                Send a branded announcement or acknowledgment email to all active users with an email address (suspended accounts are automatically skipped).
+              </p>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <label className="block space-y-1">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">Audience</span>
+                <select
+                  value={broadcastAudience}
+                  onChange={(e) =>
+                    setBroadcastAudience(
+                      e.target.value as 'all' | 'free' | 'pro' | 'enterprise'
+                    )
+                  }
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
+                >
+                  <option value="all">All active users</option>
+                  <option value="free">Free tier users</option>
+                  <option value="pro">Pro tier users</option>
+                  <option value="enterprise">Enterprise tier users</option>
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">Subject</span>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={broadcastSubject}
+                  onChange={(e) => setBroadcastSubject(e.target.value)}
+                  placeholder="e.g. New model support & Pithra updates"
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-900 dark:text-zinc-100"
+                />
+              </label>
+
+              <label className="block space-y-1">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300">Message</span>
+                <textarea
+                  rows={7}
+                  maxLength={10000}
+                  value={broadcastMessage}
+                  onChange={(e) => setBroadcastMessage(e.target.value)}
+                  placeholder="Write your message here. Blank lines separate paragraphs."
+                  className="w-full px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-transparent text-zinc-900 dark:text-zinc-100 resize-y"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isSendingBroadcast || !broadcastSubject.trim() || !broadcastMessage.trim()}
+                onClick={async () => {
+                  setError(null);
+                  setNotice(null);
+                  setIsSendingBroadcast(true);
+                  try {
+                    const res = await sendAdminBroadcastEmail({
+                      subject: broadcastSubject.trim(),
+                      message: broadcastMessage.trim(),
+                      audience: broadcastAudience,
+                      testOnly: true,
+                    });
+                    setNotice(`Test email sent to your admin inbox via ${res.provider || 'email'}.`);
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Failed to send test email.');
+                  } finally {
+                    setIsSendingBroadcast(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-800 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800 disabled:opacity-50 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>Send Test to Me</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSendingBroadcast || !broadcastSubject.trim() || !broadcastMessage.trim()}
+                onClick={async () => {
+                  const ok = window.confirm(
+                    `Send "${broadcastSubject.trim()}" to ${broadcastAudience === 'all' ? 'all active users' : `${broadcastAudience} tier users`}?`
+                  );
+                  if (!ok) return;
+                  setError(null);
+                  setNotice(null);
+                  setIsSendingBroadcast(true);
+                  try {
+                    const res = await sendAdminBroadcastEmail({
+                      subject: broadcastSubject.trim(),
+                      message: broadcastMessage.trim(),
+                      audience: broadcastAudience,
+                      testOnly: false,
+                    });
+                    setNotice(
+                      `Broadcast finished (${res.provider || 'email'}): ${res.sent} sent, ${res.failed} failed out of ${res.total} users.`
+                    );
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : 'Failed to send broadcast email.');
+                  } finally {
+                    setIsSendingBroadcast(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium disabled:opacity-50 cursor-pointer"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>{isSendingBroadcast ? 'Sending...' : 'Send to Users'}</span>
+              </button>
             </div>
           </div>
         )}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, BarChart3, ChevronDown, Folder, Menu, Zap } from 'lucide-react';
+import { ArrowRight, BarChart3, Bug, ChevronDown, ExternalLink, Folder, Menu, MessageCircle, Zap } from 'lucide-react';
+import { DISCORD_INVITE_URL, GITHUB_ISSUES_URL } from '../config/links';
 import { PithraLogo } from './PithraLogo';
 import { TokenStatsModal } from './TokenStatsModal';
 import type { SessionSummary, TelemetryState } from '../types/pithra';
@@ -70,7 +71,35 @@ export function TopBar({
         </span>
       </div>
 
-      <div ref={statsRef} className="relative shrink-0">
+      <div className="flex items-center gap-2 shrink-0">
+        {DISCORD_INVITE_URL && (
+          <a
+            href={DISCORD_INVITE_URL}
+            target="_blank"
+            rel="noreferrer"
+            title="Join Discord community"
+            aria-label="Join Discord community"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+          >
+            <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span className="hidden sm:inline">Discord</span>
+          </a>
+        )}
+
+        <a
+          href={GITHUB_ISSUES_URL}
+          target="_blank"
+          rel="noreferrer"
+          title="Report a bug or share feedback on GitHub Issues"
+          aria-label="Report a bug or share feedback on GitHub Issues"
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
+        >
+          <Bug className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span className="hidden sm:inline">Feedback</span>
+          <ExternalLink className="w-3 h-3 opacity-50 hidden md:inline shrink-0" />
+        </a>
+
+        <div ref={statsRef} className="relative shrink-0">
         <button
           type="button"
           onClick={() => setIsStatsOpen((prev) => !prev)}
@@ -187,6 +216,7 @@ export function TopBar({
             </button>
           </div>
         )}
+        </div>
       </div>
 
       <TokenStatsModal

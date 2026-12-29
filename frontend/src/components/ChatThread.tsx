@@ -10,10 +10,13 @@ import {
   Info,
   KeyRound,
   Pencil,
+  Play,
   RotateCcw,
+  Sparkles,
   X,
 } from 'lucide-react';
 import { PithraLogo } from './PithraLogo';
+import { startOpenRouterOAuth } from '../api/authStorage';
 
 const MarkdownMessage = lazy(() =>
   import('./MarkdownMessage').then((m) => ({ default: m.MarkdownMessage }))
@@ -33,6 +36,7 @@ interface ChatThreadProps {
   onOpenFolder?: () => void;
   hasConnectedKey?: boolean;
   onOpenConnectModal?: () => void;
+  onLoadDemoThread?: () => void;
   onSendStarterPrompt?: (prompt: string) => void;
   onRegenerate?: () => void;
   onEditMessage?: (messageId: string, newContent: string) => void;
@@ -229,6 +233,7 @@ export function ChatThread({
   onOpenFolder,
   hasConnectedKey = true,
   onOpenConnectModal,
+  onLoadDemoThread,
   onSendStarterPrompt,
   onRegenerate,
   onEditMessage,
@@ -262,7 +267,7 @@ export function ChatThread({
         <p className="text-sm text-zinc-600 dark:text-zinc-400 text-center max-w-md">
           {hasConnectedKey
             ? 'Start a thread. Switch models anytime without losing context.'
-            : 'Connect a Gemini or OpenRouter API key to start chatting.'}
+            : 'Connect OpenRouter in 1 click for :free models (no credit card), or paste a free Google AI Studio key.'}
         </p>
         {hasConnectedKey && onSendStarterPrompt && (
           <div className="mt-1 flex flex-wrap items-center justify-center gap-2 max-w-lg">
@@ -278,15 +283,41 @@ export function ChatThread({
             ))}
           </div>
         )}
-        {!hasConnectedKey && onOpenConnectModal && (
-          <button
-            type="button"
-            onClick={onOpenConnectModal}
-            className="mt-1 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium shadow-sm dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 transition-colors cursor-pointer"
-          >
-            <KeyRound className="w-4 h-4" />
-            <span>Connect Model</span>
-          </button>
+        {!hasConnectedKey && (
+          <div className="mt-1 flex flex-col items-center gap-2.5 max-w-md">
+            <button
+              type="button"
+              onClick={() => {
+                void startOpenRouterOAuth().catch(() => onOpenConnectModal?.());
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium shadow-sm dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:text-zinc-950 transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Unlock Free Models with OpenRouter</span>
+            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {onOpenConnectModal && (
+                <button
+                  type="button"
+                  onClick={onOpenConnectModal}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-zinc-500" />
+                  <span>Paste Gemini Key</span>
+                </button>
+              )}
+              {onLoadDemoThread && (
+                <button
+                  type="button"
+                  onClick={onLoadDemoThread}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 hover:text-emerald-800 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-emerald-500/10 dark:hover:border-emerald-500/40 dark:hover:text-emerald-300 transition-colors cursor-pointer"
+                >
+                  <Play className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  <span>Preview Demo Thread</span>
+                </button>
+              )}
+            </div>
+          </div>
         )}
         {onOpenFolder && (
           <div className="mt-2 flex flex-col items-center gap-1.5">

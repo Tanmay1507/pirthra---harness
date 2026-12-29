@@ -134,6 +134,7 @@ export interface DiscoveredModelOption {
   provider: 'gemini' | 'openrouter';
   label: string;
   contextLength?: number;
+  isFree?: boolean;
 }
 
 export async function fetchAvailableModels(keys?: {

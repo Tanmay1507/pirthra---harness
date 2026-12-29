@@ -14,12 +14,16 @@ import {
 import { PithraLogo } from './PithraLogo';
 import type { Theme } from '../hooks/useTheme';
 import { startOpenRouterOAuth } from '../api/authStorage';
+import { forgotPassword, resetPassword } from '../api/authApi';
 
 interface AuthPageProps {
   theme: Theme;
   onToggleTheme: () => void;
   initialError?: string | null;
+  initialNotice?: string | null;
   initialMode?: 'signin' | 'signup';
+  resetToken?: string | null;
+  onClearResetToken?: () => void;
   onEmailAuth?: (payload: {
     mode: 'signin' | 'signup';
     name?: string;
@@ -29,6 +33,7 @@ interface AuthPageProps {
   onGoogleAuth?: () => void;
   onGitHubAuth?: () => void;
   onBackToHome?: () => void;
+  onOpenTerms?: () => void;
 }
 
 function GoogleIcon() {
@@ -66,25 +71,78 @@ export function AuthPage({
   theme,
   onToggleTheme,
   initialError = null,
+  initialNotice = null,
   initialMode = 'signin',
+  resetToken = null,
+  onClearResetToken,
   onEmailAuth,
   onGoogleAuth,
   onGitHubAuth,
   onBackToHome,
+  onOpenTerms,
 }: AuthPageProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>(initialMode);
+  const [mode, setMode] = useState<'signin' | 'signup' | 'forgot' | 'reset'>(
+    resetToken ? 'reset' : initialMode
+  );
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(initialNotice);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
+
+    if (mode === 'forgot') {
+      if (!email.trim()) {
+        setError('Please enter your email address.');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        const res = await forgotPassword(email.trim());
+        setNotice(res.message);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to send reset email.');
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    if (mode === 'reset') {
+      if (!resetToken) {
+        setError('Reset token is missing or invalid.');
+        return;
+      }
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        await resetPassword(resetToken, password);
+        onClearResetToken?.();
+        setPassword('');
+        setConfirmPassword('');
+        setMode('signin');
+        setNotice('Password updated! You can now sign in with your new password.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to reset password.');
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     if (!email.trim() || !password.trim()) {
       setError('Please enter both your email and password.');
@@ -167,15 +225,27 @@ export function AuthPage({
         <div className="w-full max-w-md rounded-2xl border border-zinc-200 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/50 shadow-xl shadow-zinc-200/40 dark:shadow-black/40 p-6 sm:p-8 space-y-6">
           <div className="text-center space-y-1.5">
             <h1 className="text-xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-              {mode === 'signin' ? 'Sign in to Pithra' : 'Create your Pithra account'}
+              {mode === 'signin'
+                ? 'Sign in to Pithra'
+                : mode === 'signup'
+                  ? 'Create your Pithra account'
+                  : mode === 'forgot'
+                    ? 'Reset your password'
+                    : 'Choose a new password'}
             </h1>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              Token-efficient AI harness with persistent working memory &amp; multi-model switching
+              {mode === 'forgot'
+                ? 'Enter your account email and we will send you a password reset link'
+                : mode === 'reset'
+                  ? 'Enter a new password (at least 8 characters) for your Pithra account'
+                  : 'Token-efficient AI harness with persistent working memory & multi-model switching'}
             </p>
           </div>
 
-          {/* Mode Tabs */}
-          <div className="grid grid-cols-2 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
+          {(mode === 'signin' || mode === 'signup') && (
+            <>
+              {/* Mode Tabs */}
+              <div className="grid grid-cols-2 p-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800">
             <button
               type="button"
               onClick={() => {
@@ -223,7 +293,7 @@ export function AuthPage({
               </span>
             </button>
             <p className="text-[11px] text-center text-zinc-500 dark:text-zinc-400">
-              Creates your Pithra account &amp; connects models in one step
+              Creates your Pithra account &amp; unlocks <code className="font-mono">:free</code> models in 1 click (no credit card required)
             </p>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -274,6 +344,8 @@ export function AuthPage({
               </span>
             </div>
           </div>
+            </>
+          )}
 
           {/* Email / Password Form */}
           <form onSubmit={handleSubmit} className="space-y-3.5">
@@ -296,62 +368,88 @@ export function AuthPage({
               </div>
             )}
 
-            <div className="space-y-1">
-              <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                Email Address
-              </label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
+            {mode !== 'reset' && (
+              <div className="space-y-1">
                 <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                  Password
+                  Email Address
                 </label>
-                {mode === 'signin' && (
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    autoComplete="email"
+                    required
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+              </div>
+            )}
+
+            {mode !== 'forgot' && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    {mode === 'reset' ? 'New Password' : 'Password'}
+                  </label>
+                  {mode === 'signin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setNotice(null);
+                        setMode('forgot');
+                      }}
+                      className="text-[11px] text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300 cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={mode === 'signin' ? '••••••••' : 'At least 8 characters'}
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                    required
+                    className="w-full pl-9 pr-9 py-2 text-base sm:text-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                  />
                   <button
                     type="button"
-                    onClick={() =>
-                      setNotice('Password reset will be enabled once email auth is connected.')
-                    }
-                    className="text-[11px] text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 dark:hover:text-emerald-300 cursor-pointer"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                   >
-                    Forgot password?
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
-                )}
+                </div>
               </div>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === 'signup' ? 'At least 8 characters' : '••••••••'}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  required
-                  className="w-full pl-9 pr-9 py-2 text-base sm:text-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
+            )}
+
+            {mode === 'reset' && (
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Confirm New Password
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter your new password"
+                    autoComplete="new-password"
+                    required
+                    className="w-full pl-9 pr-3 py-2 text-base sm:text-sm rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             {error && (
               <div className="px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 dark:bg-red-950/60 dark:border-red-900/60 dark:text-red-200">
@@ -360,7 +458,7 @@ export function AuthPage({
             )}
 
             {notice && (
-              <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800 dark:bg-amber-950/50 dark:border-amber-800/60 dark:text-amber-200">
+              <div className="px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:border-emerald-800/60 dark:text-emerald-200">
                 {notice}
               </div>
             )}
@@ -370,10 +468,54 @@ export function AuthPage({
               disabled={isSubmitting}
               className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium bg-zinc-900 hover:bg-zinc-800 text-white dark:bg-zinc-100 dark:hover:bg-zinc-200 dark:text-zinc-900 transition-colors disabled:opacity-60 cursor-pointer"
             >
-              <span>{mode === 'signin' ? 'Sign In with Email' : 'Create Account'}</span>
+              <span>
+                {mode === 'signin'
+                  ? 'Sign In with Email'
+                  : mode === 'signup'
+                    ? 'Create Account'
+                    : mode === 'forgot'
+                      ? 'Send Reset Link'
+                      : 'Update Password'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
+
+            {(mode === 'forgot' || mode === 'reset') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setNotice(null);
+                  onClearResetToken?.();
+                  setMode('signin');
+                }}
+                className="w-full text-center text-xs text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200 cursor-pointer pt-1"
+              >
+                Back to Sign In
+              </button>
+            )}
           </form>
+
+          <p className="text-[11px] text-center text-zinc-500 dark:text-zinc-400">
+            By continuing, you agree to Pithra&apos;s{' '}
+            {onOpenTerms ? (
+              <button
+                type="button"
+                onClick={onOpenTerms}
+                className="underline hover:text-zinc-800 dark:hover:text-zinc-200 cursor-pointer"
+              >
+                Terms &amp; Conditions
+              </button>
+            ) : (
+              <a
+                href="/terms"
+                className="underline hover:text-zinc-800 dark:hover:text-zinc-200"
+              >
+                Terms &amp; Conditions
+              </a>
+            )}
+            .
+          </p>
         </div>
       </main>
     </div>

@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Brain,
+  Bug,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   FileCode2,
   Folder,
   FolderOpen,
   KeyRound,
   LogOut,
+  MessageCircle,
   MessageSquare,
   Moon,
   PanelLeftClose,
@@ -21,6 +24,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { DISCORD_INVITE_URL, GITHUB_ISSUES_URL } from '../config/links';
 import type { AuthUserProfile } from '../api/authApi';
 import type { Theme } from '../hooks/useTheme';
 import type { SessionSummary } from '../types/pithra';
@@ -352,6 +356,28 @@ export function Sidebar({
           </div>
 
           <div className="flex flex-col items-center gap-1.5">
+            {DISCORD_INVITE_URL && (
+              <a
+                href={DISCORD_INVITE_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="p-2 rounded-md text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 transition-colors"
+                title="Join Discord"
+                aria-label="Join Discord"
+              >
+                <MessageCircle className="w-4 h-4" />
+              </a>
+            )}
+            <a
+              href={GITHUB_ISSUES_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="p-2 rounded-md text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100 hover:bg-zinc-200/70 dark:hover:bg-zinc-800/70 transition-colors"
+              title="Feedback &amp; GitHub Issues"
+              aria-label="Feedback &amp; GitHub Issues"
+            >
+              <Bug className="w-4 h-4" />
+            </a>
             <button
               type="button"
               onClick={onToggleTheme}
@@ -746,6 +772,46 @@ export function Sidebar({
                       {theme}
                     </span>
                   </button>
+
+                  <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+
+                  <a
+                    href={GITHUB_ISSUES_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsSettingsOpen(false);
+                      onCloseMobile?.();
+                    }}
+                    className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 transition-colors"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Bug className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      <span>Feedback / GitHub Issues</span>
+                    </span>
+                    <ExternalLink className="w-3 h-3 opacity-50" />
+                  </a>
+
+                  {DISCORD_INVITE_URL && (
+                    <a
+                      href={DISCORD_INVITE_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsSettingsOpen(false);
+                        onCloseMobile?.();
+                      }}
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-900 transition-colors"
+                    >
+                      <span className="flex items-center gap-2">
+                        <MessageCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span>Discord Community</span>
+                      </span>
+                      <ExternalLink className="w-3 h-3 opacity-50" />
+                    </a>
+                  )}
 
                   <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
 
